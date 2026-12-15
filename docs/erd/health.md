@@ -48,7 +48,7 @@ The outgoing call to `HeartbeatUrl` is made by the operator, after it has got th
 Checks: `state` in its set; `mutedReason` not null when muted; not both `mutedUntil` and `mutedForever`; `mutedForever` only when `kind` is `noCopyOutside` or `copyNotEncrypted`, the two notices (M5).
 Indexes: unique `(tenantId, scopeKey, kind)`.
 
-Rows are made by the evaluation when an application appears and deleted when its removal has finished.
+Rows are made by the evaluation when an application appears and deleted when its removal has finished, in the same transaction that ends their open problems with the reason `removed`.
 
 ### Problem (versioned)
 
@@ -69,7 +69,7 @@ Rows are made by the evaluation when an application appears and deleted when its
 | `endedAt` | timestamp | yes | |
 | `endReason` | text(10) | yes | `good`, `muted`, `stopped`, `removed` |
 
-Checks: `severity` in its set; `endReason` exactly when `endedAt` is set; the acknowledgement's time and person both set or both null.
+Checks: `severity` in its set; `endReason` exactly when `endedAt` is set; the acknowledgement's time and person both set or both null; `checkId` not null while `endedAt` is null, so an open problem always has its check.
 Indexes: unique `(tenantId, checkId)` where `endedAt is null` (M2); `(tenantId, endedAt, severity, openedAt)` for the start page.
 
 ### OperatorReport (versioned)
