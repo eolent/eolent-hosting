@@ -290,9 +290,32 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Refused(HttpStatusCode.Conflict, ApplicationErrors.Reserved, await SendAsync(_admin, HttpMethod.Delete, one, version: Text(generated, "version")));
     }
 
+    [Theory]
+    [InlineData("Oidc")]
+    [InlineData("Own")]
+    public async Task C1_a_setting_that_any_mode_requires_is_never_a_secret_because_the_modes_can_still_change(string signIn)
+        => Refused(HttpStatusCode.BadRequest, "Eolent.Validation", await PostAsync(await ApplicationAsync(signIn: signIn) + "/secrets", new { name = "WEB_CLIENT_ID", value = "x" }));
+
     [Fact]
-    public async Task C1_a_required_setting_cannot_be_stored_as_a_secret_where_it_would_count_as_missing()
-        => Refused(HttpStatusCode.BadRequest, "Eolent.Validation", await PostAsync(await ApplicationAsync() + "/secrets", new { name = "WEB_CLIENT_ID", value = "x" }));
+    public async Task X1_two_values_changed_or_cleared_at_once_are_saved_or_can_be_repeated()
+    {
+        var path = await ApplicationAsync();
+        var busy = 0;
+        for (var i = 0; i < 100 && busy < 3; i++)
+        {
+            var setting = await CreatedAsync(path + "/settings", new { name = "S__" + i, value = "x" });
+            var secret = await CreatedAsync(path + "/secrets", new { name = "T__" + i, value = "x" });
+            var answers = await Task.WhenAll(
+                SendAsync(_admin, HttpMethod.Patch, path + "/settings/" + Text(setting, "id"), new { value = "y" }, Text(setting, "version")),
+                SendAsync(_admin, HttpMethod.Delete, path + "/secrets/" + Text(secret, "id"), version: Text(secret, "version")));
+            var refused = answers.Where(static a => a.Status is not (HttpStatusCode.OK or HttpStatusCode.NoContent)).ToList();
+            Assert.True(refused.Count < 2);
+            Assert.All(refused, static a => Refused(HttpStatusCode.Conflict, ApplicationErrors.Busy, a));
+            busy += refused.Count;
+        }
+
+        Assert.True(busy > 0, "No two changes met; the test did not check anything.");
+    }
 
     [Fact]
     public async Task C1_one_name_is_never_both_a_setting_and_a_secret_also_when_both_come_at_once()

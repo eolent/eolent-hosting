@@ -205,7 +205,8 @@ public sealed class ApplicationPartsService
             throw ApplicationErrors.Conflict(ApplicationErrors.Reserved, ("name", name));
         }
 
-        // A required setting is not a secret: stored as one it would count as missing.
+        // The settings that any mode requires are never secrets, whatever the modes are now: they can change until the first deployment,
+        // and a secret with such a name would then count as missing and be in the way of the setting.
         if (secret && ValueNames.Required(TenancyModes.OneOrganisation, SignInModes.Oidc).Contains(name, StringComparer.OrdinalIgnoreCase))
         {
             throw new EolentValidationException([ValidationItem.Invalid("/name")]);
@@ -251,17 +252,20 @@ public sealed class ApplicationPartsService
         {
             throw ApplicationErrors.Conflict(ApplicationErrors.NameTaken, ("name", name));
         }
+    }
+
+    private async Task SaveAsync(HostedApplication application, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        application.MarkSettingsChanged(now);
+        try
+        {
+            await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
         catch (ConcurrencyConflictException)
         {
             // The client sent no version of the application, so a 412 would name a precondition it never made.
             throw ApplicationErrors.Conflict(ApplicationErrors.Busy);
         }
-    }
-
-    private Task SaveAsync(HostedApplication application, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        application.MarkSettingsChanged(now);
-        return _unit.CommitAsync(cancellationToken);
     }
 
     private static Guid Id(HostedApplication application)
