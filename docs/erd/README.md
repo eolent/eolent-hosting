@@ -19,6 +19,7 @@ The ERDs list only a table's own columns. Every table also has:
 | `createdAt`, `updatedAt` | timestamp (UTC) | Maintained by the platform |
 | `version` | text | Concurrency token, only where the ERD says *versioned*; compared with `If-Match` |
 
+- *Foreign key to X* means `(tenantId, <x>Id)` to X `(tenantId, id)`. Where both rows belong to an application, the key also contains `applicationId`, and the ERD writes it out.
 - There are no foreign keys to another module (ADR 0009); such a column says which module it points into.
 - `requestedBySubject` is the identity's subject of the person; null means a job asked. Names of people are not stored.
 - Idempotency keys and their first answers are kept by the Eolent platform, not by these tables.

@@ -84,7 +84,7 @@ Backup, drill and restore do what the scripts of Eolent's deployment kit do (`ba
 
 - **G1.** Backups on the server are kept for a number of days (default 14). The newest good one always stays.
 - **G2.** A backup whose last drill failed is kept but marked, and does not count as the newest good one.
-- **G3.** The backups of a removed application stay for their retention and can be turned into a new application until then.
+- **G3.** The backups of a removed application stay for their retention, with the source of the releases they were made under. Until then an administrator can export from such a backup (the images are built again for it) and import the export as a new application. A backup is never restored into another application directly.
 
 ### Concurrency and repeats
 

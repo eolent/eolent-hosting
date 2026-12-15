@@ -67,9 +67,9 @@
 
 ### Problems
 
-- **M1.** A check that fails in **two** evaluations in a row opens a problem. Two good ones in a row end it. The three server checks about configuration and backups, and those of C2, open at the first.
+- **M1.** A check that fails in **two** evaluations in a row opens a problem. Two good ones in a row end it. These open at the first: `backup`, `drill`, `copy`, `consoleBackup`, `noCopyOutside`, `copyNotEncrypted`. They look at facts that do not flicker.
 - **M2.** A check has at most one open problem. A check that fails again after its problem ended opens a new one.
-- **M3.** A problem says in plain words what was found, since when, and what to look at first. It has a severity: `critical` (users are affected or data is at risk now: `ready`, `address`, `operator`, `backup`, `drill`), `warning` (it will be soon), `notice` (a weakness in the setup: `noCopyOutside`, `copyNotEncrypted`).
+- **M3.** A problem says in plain words what was found, since when, and what to look at first. It has a severity: `critical` (users are affected or data is at risk now: `ready`, `address`, `operator`, `backup`, `drill`, `consoleBackup`), `warning` (it will be soon: `restarts`, `memory`, `certificate`, `domain`, `copy`, `disk`, `serverMemory`), `notice` (a weakness in the setup: `noCopyOutside`, `copyNotEncrypted`).
 - **M4.** A person can **acknowledge** a problem with a note, so that others see that someone is on it. It stays open until the check is good.
 - **M5.** An administrator can **mute** a check of an application or the server with a reason and an end date, at most 90 days ahead; a `notice` can be muted without an end. A muted check is still evaluated and shown, but opens no problem. Muting ends the open one.
 - **M6.** Ended problems are kept for a year.

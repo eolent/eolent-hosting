@@ -63,7 +63,7 @@ There are exactly two places with different duties, so they are settings and not
 | `deletedAt` | timestamp | yes | Of the files on the server; the row stays |
 
 Checks: `state`, `reason` and the copy states in their sets; `takenAt`, the three checksums and `latestMigration` not null when `good` or `deleted`; `failureCode` exactly when `failed`.
-Indexes: `(tenantId, applicationId, state, takenAt)` for the list and the newest good one; `(tenantId, state, takenAt)` for retention.
+Indexes: unique key `(tenantId, applicationId, id)`, which every reference to a backup points at, so a backup of another application can never be restored or exported; `(tenantId, applicationId, state, takenAt)` for the list and the newest good one; `(tenantId, state, takenAt)` for retention.
 
 Files are named after `takenAt`, as the deployment kit does, in a folder per application id. Paths are not stored; the operator derives them.
 
@@ -71,7 +71,7 @@ Files are named after `takenAt`, as the deployment kit does, in a folder per app
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| `backupId` | uuid | no | Foreign key to Backup |
+| `backupId` | uuid | no | Foreign key `(tenantId, applicationId, backupId)` to Backup |
 | `applicationId` | uuid | no | Copy, for the list |
 | `state` | text(10) | no | `waiting`, `running`, `passed`, `failed`, `cancelled` (its backup failed) |
 | `startedAt`, `finishedAt` | timestamp | yes | |
@@ -86,9 +86,9 @@ Indexes: `(tenantId, applicationId, finishedAt)`; `(tenantId, backupId)`.
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `applicationId` | uuid | no | `applications` |
-| `backupId` | uuid | yes | Foreign key to Backup; null for uploaded files (R6) |
+| `backupId` | uuid | yes | Foreign key `(tenantId, applicationId, backupId)` to Backup; null for uploaded files (R6) |
 | `uploadedFilesId` | uuid | yes | The files of R6 in the Console's storage, deleted when it ends |
-| `safetyBackupId` | uuid | yes | Foreign key to Backup: the one made first (B3) |
+| `safetyBackupId` | uuid | yes | The one made first (B3). Foreign key with `applicationId`, as above |
 | `requestedBySubject` | text(200) | no | Always a person |
 | `state` | text(20) | no | `waiting`, `running`, `succeeded`, `failedUnchanged`, `failedIncomplete`, `cancelled` |
 | `step` | text(15) | yes | `stop`, `check`, `replace`, `keys`, `migrate`, `start`, `confirm` |
@@ -108,7 +108,7 @@ A backup with a waiting or running restore is not deleted by retention.
 | `applicationId` | uuid | no | `applications` |
 | `applicationSlug` | text(40) | no | Copy |
 | `releaseNumber` | int | no | Copy |
-| `backupId` | uuid | yes | Foreign key to Backup: the one inside |
+| `backupId` | uuid | yes | The one inside. Foreign key with `applicationId`, as above |
 | `requestedBySubject` | text(200) | no | |
 | `password` | text | yes | *Protected*. Null as soon as the task has ended, whatever its outcome (E3) |
 | `state` | text(10) | no | `waiting`, `running`, `ready`, `failed`, `expired` |

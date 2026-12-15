@@ -44,7 +44,7 @@ The operator's credential is configuration of the two processes, not a setting (
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
 | `observedAt` | timestamp | yes | Of the operator's last report about it |
-| `currentReleaseId` | uuid | yes | Foreign key to Release: the running one |
+| `currentReleaseId` | uuid | yes | The running release. Foreign key `(tenantId, id, currentReleaseId)` to Release `(tenantId, applicationId, id)`, so only a release of this application |
 | `settingsChangedAt` | timestamp | yes | Last change of a setting or secret. Later than `settingsDeployedAt` means changes not yet deployed (C5) |
 | `settingsDeployedAt` | timestamp | yes | When the instructions of the last successful deployment were built |
 | `removedAt` | timestamp | yes | When the removal **finished** |
@@ -102,7 +102,7 @@ The address under the root domain is computed, not stored. It is the primary one
 | `requestedBySubject` | text(200) | yes | |
 | `deletedAt` | timestamp | yes | When the file was deleted (U6, R4); the row stays |
 
-The file is in the Console's storage under its `id`. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`.
+The file is in the Console's storage under its `id`. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(tenantId, applicationId, id)` for the reference from Release.
 
 ### Release (versioned)
 
@@ -110,7 +110,7 @@ The file is in the Console's storage under its `id`. Indexes: unique `(tenantId,
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
 | `number` | int | no | 1, 2, ... per application |
-| `uploadId` | uuid | no | Foreign key to SourceUpload |
+| `uploadId` | uuid | no | Foreign key `(tenantId, applicationId, uploadId)` to SourceUpload `(tenantId, applicationId, id)` |
 | `state` | text(10) | no | `waiting`, `building`, `built`, `failed`, `cancelled`, `pruned` |
 | `webSettingsDigest` | text(64) | yes | SHA-256 of the values built into the web project (C6); null without one. A deployment whose values differ needs a new release |
 | `hostImageDigest`, `webImageDigest` | text(100) | yes | R3 |
@@ -120,15 +120,15 @@ The file is in the Console's storage under its `id`. Indexes: unique `(tenantId,
 | `buildLogTail` | text(64000) | yes | |
 
 Checks: `state` in its set; `hostImageDigest` not null when `built` or `pruned`; `failureCode` exactly when `failed`.
-Indexes: unique `(tenantId, applicationId, number)`. A unique key `(tenantId, applicationId, id)` lets Deployment and Application point at a release of the same application only.
+Indexes: unique `(tenantId, applicationId, number)`. A unique key `(tenantId, applicationId, id)` is what the references from Deployment and Application point at.
 
 ### Deployment (versioned)
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
-| `releaseId` | uuid | no | Foreign key to Release |
-| `previousReleaseId` | uuid | yes | Foreign key to Release: what ran when this one started |
+| `releaseId` | uuid | no | Foreign key `(tenantId, applicationId, releaseId)` to Release `(tenantId, applicationId, id)` |
+| `previousReleaseId` | uuid | yes | What ran when this one started. Foreign key `(tenantId, applicationId, previousReleaseId)` to the same key |
 | `reason` | text(10) | no | `deploy`, `rollback`, `settings`, `import` |
 | `state` | text(10) | no | `waiting`, `running`, `succeeded`, `failed`, `cancelled`, `superseded`, `lost` |
 | `step` | text(10) | yes | `build`, `backup`, `migrate`, `start`, `confirm`; the last one reached |
