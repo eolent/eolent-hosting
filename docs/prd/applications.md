@@ -1,0 +1,182 @@
+# PRD: Applications
+
+- **Module:** `applications`
+- **Status:** Draft
+- **ERD:** [Applications](../erd/applications.md)
+- **Date:** 2026-12-15
+- **Depends on:** no other module of this repository
+- **Used by:** `backups` (the task queue, what an application is made of), `health` (what should run)
+
+## 1. Purpose
+
+`applications` knows what should run on the server and gets it there. A person or their coding agent uploads the source of an Eolent application. The module checks it, has it built into a release, and deploys the release: migrate the database, start the new version, confirm that it is ready. It keeps the application's settings, secrets and addresses, the history of releases and deployments, and the way back to an earlier release. It also owns the queue through which every module reaches the operator.
+
+## 2. Users
+
+| Who | What they do |
+|---|---|
+| Developer, or their coding agent | Uploads, deploys, follows the progress, reads why a build failed, looks at logs, rolls back |
+| Administrator | Creates and removes applications; sets settings, secrets, domains and limits |
+| Viewer | Sees what runs, which release, since when |
+| Operator | Claims tasks, carries them out, reports (a process, not a person) |
+
+## 3. Concepts
+
+- **Application.** One Eolent application on this server: one host, its web project if it has one, one database, one key ring.
+- **Upload.** One archive of source code, as it arrived.
+- **Release.** One build of one upload, numbered 1, 2, 3 per application. It has images once it is built, and never changes after that.
+- **Deployment.** One attempt to make a release the running one. A rollback is a deployment of an earlier release.
+- **Setting and secret.** A named value the application gets when it starts. A secret is written and never read back.
+- **Task.** One piece of work for the operator.
+
+## 4. Requirements
+
+### Applications
+
+- **A1.** A person with the right creates an application with a display name and a **short name**: 2 to 40 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen. The short name is unique among applications that are not removed, some names are reserved (`console`, `www`, `api`, `internal`), and it never changes, because the database and the volumes are named after it.
+- **A2.** When creating it the person states the application's **tenancy mode** (`single`, `multi`) and **sign-in mode** (`oidc`, `own`). They decide which settings are required (C2). They can be changed until the first deployment.
+- **A3.** An application has a **wanted state** (`running`, `stopped`, `removed`) and an **observed state** that the operator last reported. Only the wanted state is changed by people. A difference is shown, and `health` turns a lasting one into a problem.
+- **A4.** **Stop** keeps everything and frees memory. **Start** brings back the running release without building or migrating.
+- **A5.** **Remove** needs the application's short name typed again and its own permission. It first makes a last backup when there is a database; if that backup fails, nothing is removed unless the person asks again without it, as a recorded decision to lose data (backups PRD, B3). Then the containers, database, login, volumes and images go. The record and its history stay. Backups, and the source of the releases they were made under, stay for their retention (backups PRD, G3). The short name is free again only when the removal has finished.
+- **A6.** Each application has a **memory limit** for its host (default 512 MB), changed by an administrator. The sum of the limits is shown next to the server's memory. Exceeding it is a warning, not a refusal.
+
+### Settings and secrets
+
+- **C1.** An administrator sets and clears settings and secrets by name. A secret is never returned, only whether and when it was set. Every change is in the audit log, without a secret's value.
+- **C2.** The **required** settings follow from the modes of A2: for `oidc` the authority, the audience, the web client's id and scopes, and for `single` with `oidc` the first administrator's e-mail address. A deployment with a required setting missing is refused, naming it.
+- **C3.** Values the system needs are **generated** and cannot be set by hand: the database password, and for sign-in mode `own` the token signing key. They are part of an export.
+- **C4.** Names that the renderer uses itself (connection strings, key ring path, proxy names) are refused as settings.
+- **C5.** A changed value takes effect with the next deployment. The application shows that it has **changes not yet deployed**, and a deployment of the same release (reason `settings`) applies them.
+- **C6.** The authority, the web client's id and its scopes are built **into the web project** by the Eolent template, so changing one of them needs a new build. The system makes a new release from the running release's upload, then deploys it. It does not silently keep the old values in the web project.
+
+### Addresses
+
+- **N1.** When the installation has a root domain, each application is reachable at `<short name>.<root domain>`. Without a root domain an application needs a domain of its own.
+- **N2.** An administrator adds and removes **own domains**. A domain belongs to one application in the installation.
+- **N3.** A new domain is **pending** until the operator has seen that it resolves to this server. Only then is it routed and a certificate requested. A pending domain says which DNS record is expected, and is checked every 5 minutes for 7 days, then on request.
+- **N4.** Every address is served over HTTPS with an automatically renewed certificate. Plain HTTP redirects.
+- **N5.** One address is the **primary** one; the others redirect to it. Adding, removing or choosing a domain does not restart the application.
+- **N6.** The identity provider must know an `oidc` application's addresses. The system cannot do that; it shows the exact redirect addresses to register, and shows them again when the primary address changes.
+
+### Uploads
+
+- **U1.** A person with the right uploads one compressed archive for an application. The size limit is a setting (default 200 MB, and 1 GB unpacked).
+- **U2.** The archive is checked **before anything is built**, as data: no absolute paths, parent paths or links that leave the archive; at most 50,000 entries; the limits of U1 counted while unpacking, not read from the archive's own header.
+- **U3.** It must be an Eolent application this version can run: `eolent.json` at the root with the stack `dotnet` and the database `postgresql`, a `Dockerfile`, at least one migration, and an Eolent version in the supported range. Otherwise it is refused with the reason and what to do.
+- **U4.** An archive that contains a file that usually holds secrets (`.env`, private keys, the backup folders of the deployment kit) is refused, naming the files. The command line leaves them out; this is the second check.
+- **U5.** The same content uploaded twice (same checksum, same application) is stored once.
+- **U6.** An upload is kept as long as one of its releases is kept or its source is still needed (R4). One that led to no release is deleted after a day.
+
+### Releases
+
+- **R1.** A build makes the images of the host and, when there is one, the web project, tagged with the application and the release number. It gets no secret and no runtime setting except those of C6. It has a time limit (default 20 minutes) and a memory limit.
+- **R2.** A build that fails changes nothing that runs. The release records a stable failure code and the end of the build log, so that an agent can correct the source and upload again. A build whose task was lost (T5) counts as failed.
+- **R3.** A release records its upload, the Eolent version, the digests of its images, and after its first successful deployment the **latest migration** in the database.
+- **R4.** The running release, the previous one and the last 5 built ones are kept, with images and source. Older ones lose their images and can no longer be deployed; they keep their record. Their source goes too, unless another module still needs it: `backups` keeps the source of every release that one of its kept backups was made under.
+
+### Deployments
+
+- **D1.** A person with the right deploys an upload or an existing release. Deploying an upload builds it first.
+- **D2.** An application has **at most one deployment running and one waiting**. A newer request replaces the waiting one, which becomes `superseded`.
+- **D3.** The steps are: **build** (when needed), **backup** (when the release differs from the running one and there is a database), **migrate**, **start**, **confirm**. The progress shows the step. The backup is another module's work: `applications` offers a point where a module can put a task **before** a deployment or a removal, and `backups` uses it. Without such a module the step is skipped.
+- **D4.** A failed backup, build or migration stops the deployment while the old version keeps running. Migrations that had already succeeded stay applied, and the deployment says so.
+- **D5.** **Confirm** waits until the host reports ready, at most 5 minutes. If it does not and **no migration was applied**, the previous release is started again and the deployment is `failed` with the note `restored previous`. If a migration was applied, the system does not guess: the new version stays, the deployment is `failed`, and the person decides.
+- **D6.** Replacing the version means a short interruption, usually seconds. It is measured and shown with the deployment. There is no promise of zero interruption.
+- **D7.** **Rollback** deploys an earlier kept release. When the database's latest migration is the one that release knows (R3), it is allowed at once. When newer migrations have been applied, the person must confirm that they only added things; the confirmation is recorded with the deployment. The system never migrates a database back.
+- **D8.** A waiting deployment can be cancelled. A running one can be cancelled only while it builds.
+- **D9.** Each deployment records its reason (`deploy`, `rollback`, `settings`, `import`), who asked, the release before and after, the times of its steps, the outcome, and the end of its log.
+- **D10.** A deployment can be followed until it ends without polling faster than once a second, and its answer is complete for a program: state, step, failure code, log end, address.
+
+### The operator's tasks
+
+- **T1.** Every change on the server is a **task** with a kind, an application and a server. A module stores its own record and the task in one transaction.
+- **T2.** At most **one task runs per application**. The order is the order of the requests.
+- **T3.** A task may require another one to succeed first. If that one fails or is cancelled, this one is cancelled with the reason.
+- **T4.** The operator claims one task at a time per free worker and names its server. Two claims never get the same task. The claim's answer carries the instructions, secrets included, built at that moment from the current records. They are not stored with the task.
+- **T5.** A running task sends a heartbeat every 15 seconds. A task without one for 2 minutes is ended as `lost` by a job. A late result of a lost task is refused.
+- **T6.** A lost task is **not repeated by itself**. Its record says that the outcome is unknown, and the next report of the operator (A3) shows what runs. Every instruction is safe to carry out again.
+- **T7.** The internal API accepts only the operator's credential, at least 32 characters, configured on both sides and never in the database. Without a configured credential the internal API does not exist (404). The proxy never routes it.
+- **T8.** Tasks of other modules use the same rules: the owning module builds the instructions and applies the result.
+
+### Logs
+
+- **L1.** A person with the right reads the last lines (at most 1,000) of the host, web or migration container. The Console has no access to the engine, so this is a request that the operator answers, normally within 5 seconds. It does not wait for a running task.
+- **L2.** Every secret value of the application is replaced by the secret's name before the text leaves the operator. The text is deleted after 10 minutes. The audit log records who read which application's logs.
+
+### Newer versions
+
+- **V1.** A daily job reads the latest published Eolent version. An application whose running release is older shows it. The job can be switched off, and nothing is upgraded by itself.
+
+### Concurrency and repeats
+
+- **X1.** A change to an application, setting or domain needs the record's version (`If-Match`); a stale one is refused. Creating an application, an upload or a deployment can be repeated safely with the same idempotency key.
+- **X2.** Two requests for the same short name or domain cannot both succeed.
+
+## 5. Lifecycles
+
+| Entity | Transitions |
+|---|---|
+| Application (wanted) | `stopped` (new, nothing deployed) → `running` with the first deployment; `running` ⇄ `stopped`; either → `removed` (final) |
+| Application (observed) | `none`, `starting`, `running`, `unhealthy`, `stopped`, `unknown`; set only from the operator's report; `unknown` when there was none for 3 minutes |
+| Release | `waiting` → `building` → `built` or `failed`; `waiting` → `cancelled`; `building` → `cancelled`; `built` → `pruned` (R4) |
+| Deployment | `waiting` → `running` → `succeeded`, `failed` or `lost`; `waiting` → `cancelled` or `superseded`; `running` → `cancelled` only while it builds |
+| Domain | `pending` → `active`; `active` → `pending` when it no longer resolves here for 24 hours |
+| Task | `queued` → `running` → `succeeded`, `failed` or `lost`; `queued` → `cancelled`; `running` → `cancelled` only for a build |
+
+A deployment has up to three tasks: build, backup and the deployment itself. It is `running` from the claim of the first one, so its release can still be `waiting` or `building`; `step` says which. It ends when the last task ends or one fails. Its release is `built` when the build task succeeds and stays so whatever happens later.
+
+## 6. Permissions
+
+| Permission | Allows |
+|---|---|
+| `Applications.Applications.Read` | read applications, releases, deployments, domains, names of settings |
+| `Applications.Applications.Create` | A1 |
+| `Applications.Applications.Manage` | name, modes, limits |
+| `Applications.Applications.Operate` | start, stop |
+| `Applications.Applications.Remove` | A5 |
+| `Applications.Deployments.Create` | upload, deploy, roll back, cancel |
+| `Applications.Settings.Manage` | C1; also needed to read setting values |
+| `Applications.Domains.Manage` | N2, N5 |
+| `Applications.Logs.Read` | L1 |
+
+## 7. Events
+
+`applications.application.created`, `.started`, `.stopped`, `.removed`; `applications.release.built`, `.failed`; `applications.deployment.started`, `.succeeded`, `.failed`; `applications.domain.activated`, `.lost`.
+
+They carry ids, the short name, the release number, the state and the failure code. They never carry log text, a setting or a person.
+
+## 8. Jobs
+
+| Job | When | What |
+|---|---|---|
+| `Applications.Tasks.EndLost` | every minute | T5 |
+| `Applications.Domains.Check` | every 5 minutes | asks the operator to check pending domains (N3) and, once an hour, active ones |
+| `Applications.Releases.Prune` | daily | R4, U6 |
+| `Applications.Logs.Clear` | every 10 minutes | L2 |
+| `Applications.Versions.Check` | daily | V1 |
+
+## 9. Signing in from the command line
+
+The command line signs a person in at the installation's own identity provider (OAuth device authorization, or the browser with a local address) and sends the access token like the web does. An unauthenticated operation of the Console tells it the issuer, client id and scopes. An unattended caller uses a client of the identity provider. The Console issues no keys of its own.
+
+## 10. Out of scope for v1
+
+Deploying from a Git repository; uploading ready images; more than one host instance per application; staging; schedules for deployments; applications that are not built on Eolent; databases on another server.
+
+## 11. Open questions
+
+1. **Supported Eolent versions.** U3 needs a range. The first build supports the version it is built with; how many older ones is decided when the second one is released.
+2. **How the operator learns that a migration was applied** (D5). It compares the latest migration before and after the step, as the backup manifest of the deployment kit does. To confirm in the first build.
+
+## 12. Enforced by
+
+| Requirement | Check |
+|---|---|
+| A1, X2, N2 | Unique indexes, and data contract tests with two racing requests |
+| D2, T2 | Filtered unique indexes: one running and one waiting deployment, one running task per application |
+| T3 to T8 | Tests of the internal API with two claiming operators, a missed heartbeat, a late result, a wrong credential |
+| U2 to U4 | A test for each kind of bad archive, with archives built by the test |
+| C1, C3, L2 | A test that no operation, event, log, audit entry or stored text contains a secret value, including a build that prints one |
+| C6, D3 to D7 | Acceptance tests with a recorded engine; one smoke test with a real engine and a generated Eolent application |
+| Renderer (modules, section 4) | Golden files, and a test that each field outside the allowlist is refused |
+| N1, N3 to N6, A2 to A6, R1 to R4, D1, D8 to D10, L1, U1, U5, U6, V1, C2, C4, C5, T1, X1 | Service and HTTP tests named after the requirement |
