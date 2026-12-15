@@ -33,6 +33,8 @@ The operator's credential is configuration of the two processes, not a setting (
 
 ### Application (versioned)
 
+The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Application` and `Domain` are names of layers in every Eolent module.
+
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `name` | text(100) | no | Display name |
@@ -44,7 +46,7 @@ The operator's credential is configuration of the two processes, not a setting (
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
 | `observedAt` | timestamp | yes | Of the operator's last report about it |
-| `currentReleaseId` | uuid | yes | The running release. Foreign key `(tenantId, id, currentReleaseId)` to Release `(tenantId, applicationId, id)`, so only a release of this application |
+| `currentReleaseId` | uuid | yes | Added with Release (step B5). The running release. Foreign key `(id, currentReleaseId)` to Release `(applicationId, id)`, so only a release of this application |
 | `settingsChangedAt` | timestamp | yes | Last change of a setting or secret. Later than `settingsDeployedAt` means changes not yet deployed (C5) |
 | `settingsDeployedAt` | timestamp | yes | When the instructions of the last successful deployment were built |
 | `removedAt` | timestamp | yes | When the removal **finished** |
@@ -68,11 +70,11 @@ Indexes: unique `(tenantId, applicationId, name)`.
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
 | `name` | text(200) | no | |
-| `value` | text | no | *Protected* |
+| `valueSecret` | text | no | *Protected*. Eolent treats a property whose name ends in `Secret` as sensitive |
 | `generated` | bool | no | True for the values of C3, which people cannot change |
 | `setAt` | timestamp | no | Shown instead of the value |
 
-Indexes: unique `(tenantId, applicationId, name)`. That no name is both a setting and a secret is checked by the application inside a serialisable transaction; the database cannot express it.
+Indexes: unique `(tenantId, applicationId, name)`. That no name is both a setting and a secret, in any mix of upper and lower case, is checked by the application. Every change of a value also writes the Application row, whose version lets only one of two simultaneous changes be saved; the other is refused and can be repeated.
 
 ### Domain (versioned)
 
@@ -102,7 +104,7 @@ The address under the root domain is computed, not stored. It is the primary one
 | `requestedBySubject` | text(200) | yes | |
 | `deletedAt` | timestamp | yes | When the file was deleted (U6, R4); the row stays |
 
-The file is in the Console's storage under its `id`. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(tenantId, applicationId, id)` for the reference from Release.
+The file is in the Console's storage under its `id`. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(applicationId, id)` for the reference from Release.
 
 ### Release (versioned)
 
@@ -110,7 +112,7 @@ The file is in the Console's storage under its `id`. Indexes: unique `(tenantId,
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
 | `number` | int | no | 1, 2, ... per application |
-| `uploadId` | uuid | no | Foreign key `(tenantId, applicationId, uploadId)` to SourceUpload `(tenantId, applicationId, id)` |
+| `uploadId` | uuid | no | Foreign key `(applicationId, uploadId)` to SourceUpload `(applicationId, id)` |
 | `state` | text(10) | no | `waiting`, `building`, `built`, `failed`, `cancelled`, `pruned` |
 | `webSettingsDigest` | text(64) | yes | SHA-256 of the values built into the web project (C6); null without one. A deployment whose values differ needs a new release |
 | `hostImageDigest`, `webImageDigest` | text(100) | yes | R3 |
@@ -120,15 +122,15 @@ The file is in the Console's storage under its `id`. Indexes: unique `(tenantId,
 | `buildLogTail` | text(64000) | yes | |
 
 Checks: `state` in its set; `hostImageDigest` not null when `built` or `pruned`; `failureCode` exactly when `failed`.
-Indexes: unique `(tenantId, applicationId, number)`. A unique key `(tenantId, applicationId, id)` is what the references from Deployment and Application point at.
+Indexes: unique `(tenantId, applicationId, number)`. A unique key `(applicationId, id)` is what the references from Deployment and Application point at.
 
 ### Deployment (versioned)
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
-| `releaseId` | uuid | no | Foreign key `(tenantId, applicationId, releaseId)` to Release `(tenantId, applicationId, id)` |
-| `previousReleaseId` | uuid | yes | What ran when this one started. Foreign key `(tenantId, applicationId, previousReleaseId)` to the same key |
+| `releaseId` | uuid | no | Foreign key `(applicationId, releaseId)` to Release `(applicationId, id)` |
+| `previousReleaseId` | uuid | yes | What ran when this one started. Foreign key `(applicationId, previousReleaseId)` to the same key |
 | `reason` | text(10) | no | `deploy`, `rollback`, `settings`, `import` |
 | `state` | text(10) | no | `waiting`, `running`, `succeeded`, `failed`, `cancelled`, `superseded`, `lost` |
 | `step` | text(10) | yes | `build`, `backup`, `migrate`, `start`, `confirm`; the last one reached |
@@ -190,7 +192,7 @@ It is not an OperatorTask, because it must not wait for one (L1).
 
 | Rule | Where it is checked |
 |---|---|
-| No setting and secret with the same name | Serialisable transaction |
+| No setting and secret with the same name, upper and lower case being the same | The use case, made safe by the version of the Application row |
 | A pruned or failed release is not deployed (R4) | The deployment use case, again when the instructions are built |
 | Required settings (C2), reserved names (A1, C4) | The use cases |
 | Allowed state transitions | The domain classes |

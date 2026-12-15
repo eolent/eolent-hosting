@@ -1,0 +1,313 @@
+{
+  "manifestVersion": "0.2",
+  "name": "applications",
+  "version": "0.2.0-alpha.9",
+  "displayName": "Applications",
+  "description": "What runs on this server: the applications with their settings, secrets and own domains (docs/prd/applications.md).",
+  "permissions": [
+    {
+      "name": "Applications.Applications",
+      "displayName": "Applications"
+    },
+    {
+      "name": "Applications.Applications.Read",
+      "displayName": "Read applications, their domains and the names of their settings",
+      "parent": "Applications.Applications"
+    },
+    {
+      "name": "Applications.Applications.Create",
+      "displayName": "Create applications",
+      "parent": "Applications.Applications"
+    },
+    {
+      "name": "Applications.Applications.Manage",
+      "displayName": "Change the name, modes and limits of an application",
+      "parent": "Applications.Applications"
+    },
+    {
+      "name": "Applications.Settings",
+      "displayName": "Settings of applications"
+    },
+    {
+      "name": "Applications.Settings.Manage",
+      "displayName": "Read and change settings, and set secrets",
+      "parent": "Applications.Settings"
+    },
+    {
+      "name": "Applications.Domains",
+      "displayName": "Domains of applications"
+    },
+    {
+      "name": "Applications.Domains.Manage",
+      "displayName": "Add and remove own domains",
+      "parent": "Applications.Domains"
+    }
+  ],
+  "entities": [
+    {
+      "name": "HostedApplication",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "ApplicationSetting",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "ApplicationSecret",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "valueSecret"
+      ]
+    },
+    {
+      "name": "ApplicationDomain",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    }
+  ],
+  "operations": [
+    {
+      "operationId": "applicationsApplicationsList",
+      "method": "GET",
+      "path": "/api/v1/applications",
+      "description": "The applications of this installation.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsApplicationsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications",
+      "description": "Create an application. Its short name (slug) never changes; its database password, and its token signing key when it has its own accounts, are generated.",
+      "permission": "Applications.Applications.Create",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsApplicationsGet",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}",
+      "description": "One application.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsApplicationsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/applications/{applicationId}",
+      "description": "Change the name, the memory limit or, before the first deployment, the modes of an application (JSON Merge Patch).",
+      "permission": "Applications.Applications.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsConfigurationGet",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/configuration",
+      "description": "What an application is configured with: the names of its settings and secrets, the required settings that are missing, and whether a change waits for a deployment. No value.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsDomainsList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/domains",
+      "description": "The own domains of an application. The address under the root domain is not among them; the application shows it.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationDomain"
+    },
+    {
+      "operationId": "applicationsDomainsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/domains",
+      "description": "Add an own domain. It is pending until it is seen to lead to this server.",
+      "permission": "Applications.Domains.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationDomain"
+    },
+    {
+      "operationId": "applicationsDomainsDelete",
+      "method": "DELETE",
+      "path": "/api/v1/applications/{applicationId}/domains/{domainId}",
+      "description": "Remove an own domain.",
+      "permission": "Applications.Domains.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationDomain"
+    },
+    {
+      "operationId": "applicationsSecretsList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/secrets",
+      "description": "The secrets of an application: their names and when they were set, never a value.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSecret"
+    },
+    {
+      "operationId": "applicationsSecretsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/secrets",
+      "description": "Add a secret. The answer does not hold the value, and nothing returns it later. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSecret"
+    },
+    {
+      "operationId": "applicationsSecretsDelete",
+      "method": "DELETE",
+      "path": "/api/v1/applications/{applicationId}/secrets/{secretId}",
+      "description": "Clear a secret; a generated one is refused. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSecret"
+    },
+    {
+      "operationId": "applicationsSecretsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/applications/{applicationId}/secrets/{secretId}",
+      "description": "Set a secret again; a generated one is refused. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSecret"
+    },
+    {
+      "operationId": "applicationsSettingsList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/settings",
+      "description": "The settings of an application with their values.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSetting"
+    },
+    {
+      "operationId": "applicationsSettingsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/settings",
+      "description": "Add a setting. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSetting"
+    },
+    {
+      "operationId": "applicationsSettingsDelete",
+      "method": "DELETE",
+      "path": "/api/v1/applications/{applicationId}/settings/{settingId}",
+      "description": "Clear a setting. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSetting"
+    },
+    {
+      "operationId": "applicationsSettingsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/applications/{applicationId}/settings/{settingId}",
+      "description": "Change the value of a setting. It takes effect with the next deployment.",
+      "permission": "Applications.Settings.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "ApplicationSetting"
+    }
+  ],
+  "settings": [
+    {
+      "name": "Applications.RootDomain",
+      "displayName": "Root domain",
+      "description": "Every application is reachable at its short name under this domain. Empty: an application needs a domain of its own.",
+      "valueType": "string",
+      "default": "",
+      "scope": "tenant"
+    },
+    {
+      "name": "Applications.DefaultMemoryMegabytes",
+      "displayName": "Memory limit of a new application (MB)",
+      "valueType": "integer",
+      "default": 512,
+      "scope": "tenant"
+    }
+  ],
+  "events": [
+    {
+      "name": "applications.application.created",
+      "direction": "publishes",
+      "entity": "HostedApplication",
+      "description": "An application was created. The data holds its id and short name."
+    }
+  ],
+  "errors": [
+    {
+      "code": "Applications.Applications.SlugTaken",
+      "status": 409,
+      "description": "Another application has this short name, or a removed one has not been cleaned up yet.",
+      "arguments": [
+        "slug"
+      ]
+    },
+    {
+      "code": "Applications.Applications.ModesFixed",
+      "status": 409,
+      "description": "The tenancy and sign-in modes do not change after the first deployment."
+    },
+    {
+      "code": "Applications.Applications.Removed",
+      "status": 409,
+      "description": "The application is removed, so nothing about it changes."
+    },
+    {
+      "code": "Applications.Applications.Busy",
+      "status": 409,
+      "description": "Another change of the same application was saved first. Nothing was saved; try again."
+    },
+    {
+      "code": "Applications.Applications.TooMany",
+      "status": 409,
+      "description": "The application has as many of these as it may.",
+      "arguments": [
+        "max"
+      ]
+    },
+    {
+      "code": "Applications.Settings.NameTaken",
+      "status": 409,
+      "description": "The application has a setting or a secret with this name. Upper and lower case are the same.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Applications.Settings.Reserved",
+      "status": 409,
+      "description": "The system sets this value itself.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Applications.Domains.Taken",
+      "status": 409,
+      "description": "The domain belongs to an application already.",
+      "arguments": [
+        "hostName"
+      ]
+    },
+    {
+      "code": "Applications.Domains.UnderRoot",
+      "status": 409,
+      "description": "The name is the installation's root domain or below it.",
+      "arguments": [
+        "hostName"
+      ]
+    }
+  ],
+  "localization": {
+    "defaultCulture": "en",
+    "resources": [
+      "i18n/en.json"
+    ]
+  }
+}

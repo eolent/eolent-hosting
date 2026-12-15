@@ -11,6 +11,7 @@ using Eolent.Kernel.Data.PostgreSql;
 using Eolent.Kernel.Modules;
 using Eolent.Localization.Api;
 using Eolent.Settings.Api;
+using EolentHosting.Applications.Api;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -53,6 +54,7 @@ builder.Services.AddEolent(modules =>
     // The values of the settings that modules declare, in the database (/api/v1/settings); a secret setting is encrypted with the key ring below.
     modules.AddModule(new SettingsModule());
 
+    modules.AddModule(new ApplicationsModule());
     // Your modules go here, one line each: modules.AddModule(new BillingModule());
 });
 // Eolent:Tenancy in appsettings.json: Mode Single and the id of the built-in tenant, which all the data belongs to (keep it: changing it hides the data written so far).
@@ -93,6 +95,7 @@ app.MapEolentLocalization();
 app.MapEolentAudit();
 app.MapEolentSettings();
 
+app.MapEolentApplications();
 // Your modules' operations go here, one line each: app.MapEolentBilling();
 void Describe(OpenApiOptions options) => options.Title = "EolentHosting";
 app.MapEolentOpenApi(Describe);

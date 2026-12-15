@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Applications.Application</RootNamespace>
+    <Description>Use cases of the Applications module.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel" />
+    <PackageReference Include="Eolent.Kernel.Validation" />
+    <PackageReference Include="Eolent.Architecture" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <ProjectReference Include="..\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Domain\EolentHosting.Applications.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

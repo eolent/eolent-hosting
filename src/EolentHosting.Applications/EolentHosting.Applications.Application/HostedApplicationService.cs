@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Eolent.Kernel.Errors;
+using Eolent.Kernel.Identifiers;
+using Eolent.Kernel.Outbox;
+using Eolent.Kernel.Persistence;
+using Eolent.Kernel.Validation;
+using EolentHosting.Applications.Contracts;
+using EolentHosting.Applications.Domain;
+
+namespace EolentHosting.Applications.Application;
+
+/// <summary>The data of <see cref="HostedApplicationService.CreatedEvent"/>: ids and the short name, never a person or a value (PRD, section 7).</summary>
+public sealed record ApplicationCreated(Guid ApplicationId, string Slug);
+
+/// <summary>The use cases of an application: create, change, read (A1, A2, A6).</summary>
+public sealed class HostedApplicationService : IHostedApplicationLookup
+{
+    /// <summary>Published when an application was created.</summary>
+    public const string CreatedEvent = "applications.application.created";
+
+    private readonly IHostedApplicationStore _store;
+    private readonly IApplicationPartsStore _parts;
+    private readonly GeneratedSecrets _generated;
+    private readonly InstallationSettings _settings;
+    private readonly IUnitOfWork _unit;
+    private readonly IOutbox _outbox;
+    private readonly IIdGenerator _ids;
+    private readonly TimeProvider _time;
+
+    /// <summary>Creates the service.</summary>
+    public HostedApplicationService(IHostedApplicationStore store, IApplicationPartsStore parts, GeneratedSecrets generated, InstallationSettings settings, IUnitOfWork unit, IOutbox outbox, IIdGenerator ids, TimeProvider time)
+    {
+        _store = store;
+        _parts = parts;
+        _generated = generated;
+        _settings = settings;
+        _unit = unit;
+        _outbox = outbox;
+        _ids = ids;
+        _time = time;
+    }
+
+    /// <summary>Creates an application with the secrets the system makes for it (A1, A2, C3).</summary>
+    public async Task<HostedApplication> CreateAsync(CreateHostedApplication request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        new CreateHostedApplicationValidator().Validate(request).ThrowIfInvalid();
+
+        var now = _time.GetUtcNow();
+        var entity = new HostedApplication
+        {
+            Id = _ids.NewId(),
+            Name = request.Name,
+            Slug = request.Slug,
+            MemoryMegabytes = request.MemoryMegabytes ?? await _settings.DefaultMemoryMegabytesAsync(cancellationToken).ConfigureAwait(false),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        entity.SetModes(request.TenancyMode ?? TenancyModes.OneOrganisation, request.SignInMode ?? SignInModes.Oidc);
+        _store.Add(entity);
+        _generated.Align(entity, [], now);
+        _outbox.Publish(CreatedEvent, new ApplicationCreated(entity.Id, entity.Slug), entity.Id.ToString());
+        try
+        {
+            await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException)
+        {
+            // The only unique index a new row can meet is the one of the short name (X2).
+            throw ApplicationErrors.Conflict(ApplicationErrors.SlugTaken, ("slug", request.Slug));
+        }
+
+        return entity;
+    }
+
+    /// <summary>One application of the current tenant; <see cref="EolentException.NotFound"/> when there is none.</summary>
+    public async Task<HostedApplication> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
+        => await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
+
+    /// <summary>Applies a change to a loaded application and saves it. The caller has already checked the precondition of the version.</summary>
+    public async Task UpdateAsync(HostedApplication entity, UpdateHostedApplication change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(change);
+        ThrowIfRemoved(entity);
+        new UpdateHostedApplicationValidator().Validate(change).ThrowIfInvalid();
+
+        var (tenancy, signIn) = (change.TenancyMode ?? entity.TenancyMode, change.SignInMode ?? entity.SignInMode);
+        if (entity.ModesAreFixed && (tenancy != entity.TenancyMode || signIn != entity.SignInMode))
+        {
+            throw ApplicationErrors.Conflict(ApplicationErrors.ModesFixed);
+        }
+
+        if (change == new UpdateHostedApplication())
+        {
+            return;
+        }
+
+        var now = _time.GetUtcNow();
+        if (signIn != entity.SignInMode)
+        {
+            entity.SetModes(tenancy, signIn);
+            _generated.Align(entity, await _parts.SecretsAsync(entity.Id, cancellationToken).ConfigureAwait(false), now);
+        }
+
+        entity.SetModes(tenancy, signIn);
+        entity.Name = change.Name ?? entity.Name;
+        entity.MemoryMegabytes = change.MemoryMegabytes ?? entity.MemoryMegabytes;
+        entity.UpdatedAt = now;
+        await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>How many applications the tenant has.</summary>
+    public Task<int> CountAsync(CancellationToken cancellationToken) => _store.CountAsync(cancellationToken);
+
+    /// <summary>The applications whose name or short name contains the text (the case does not matter), at most <paramref name="limit"/>: the search of the list (<c>q</c>).</summary>
+    public async Task<IReadOnlyList<HostedApplication>> FindAsync(string text, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, IHostedApplicationLookup.MaxItems);
+        return await _store.SearchAsync(text, limit, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A page of the list.</summary>
+    public Task<HostedApplicationPage> ListAsync(int limit, HostedApplicationPosition? after, CancellationToken cancellationToken) => _store.ListAsync(limit, after, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<HostedApplicationInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var entity = await _store.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        return entity is null ? null : Info(entity);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplicationInfo>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ids.Count, IHostedApplicationLookup.MaxItems);
+        return [.. (await _store.GetManyAsync(ids, cancellationToken).ConfigureAwait(false)).Select(Info)];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplicationInfo>> SearchAsync(string text, int limit, CancellationToken cancellationToken)
+        => [.. (await FindAsync(text, limit, cancellationToken).ConfigureAwait(false)).Select(Info)];
+
+    internal static void ThrowIfRemoved(HostedApplication entity)
+    {
+        if (entity.IsRemoved)
+        {
+            throw ApplicationErrors.Conflict(ApplicationErrors.Removed);
+        }
+    }
+
+    private static HostedApplicationInfo Info(HostedApplication entity) => new(entity.Id, entity.Name, entity.Slug);
+}

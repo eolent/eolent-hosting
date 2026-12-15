@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Applications</RootNamespace>
+    <Description>The Eolent Applications module: install this package and add ApplicationsModule.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EolentHosting.Applications.Api\EolentHosting.Applications.Api.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Application\EolentHosting.Applications.Application.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Domain\EolentHosting.Applications.Domain.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Infrastructure\EolentHosting.Applications.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

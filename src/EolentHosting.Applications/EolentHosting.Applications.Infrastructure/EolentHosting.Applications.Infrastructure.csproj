@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Applications.Infrastructure</RootNamespace>
+    <Description>The Applications module's store over EF Core: its tables.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.Data" />
+    <PackageReference Include="Eolent.Architecture" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <ProjectReference Include="..\EolentHosting.Applications.Application\EolentHosting.Applications.Application.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Domain\EolentHosting.Applications.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

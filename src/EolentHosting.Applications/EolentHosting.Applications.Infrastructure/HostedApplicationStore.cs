@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Eolent.Kernel.Data;
+using EolentHosting.Applications.Application;
+using EolentHosting.Applications.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace EolentHosting.Applications.Infrastructure;
+
+/// <summary>The tables of the module (ERD). The application's migrations create them from the combined model. The filter of an index is PostgreSQL's: this product runs on no other database.</summary>
+public sealed class ApplicationsModel : IModuleModel
+{
+    /// <inheritdoc />
+    public void Configure(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+        modelBuilder.Entity<HostedApplication>(entity =>
+        {
+            entity.ToTable("applications_applications", static table =>
+            {
+                table.HasCheckConstraint("CK_applications_applications_TenancyMode", In(nameof(HostedApplication.TenancyMode), TenancyModes.All));
+                table.HasCheckConstraint("CK_applications_applications_SignInMode", In(nameof(HostedApplication.SignInMode), SignInModes.All));
+                table.HasCheckConstraint("CK_applications_applications_WantedState", In(nameof(HostedApplication.WantedState), WantedStates.All));
+                table.HasCheckConstraint("CK_applications_applications_ObservedState", In(nameof(HostedApplication.ObservedState), ObservedStates.All));
+                table.HasCheckConstraint("CK_applications_applications_MemoryMegabytes", $"\"MemoryMegabytes\" BETWEEN {HostedApplication.MinMemoryMegabytes} AND {HostedApplication.MaxMemoryMegabytes}");
+                table.HasCheckConstraint("CK_applications_applications_RemovedAt", $"\"RemovedAt\" IS NULL OR \"WantedState\" = '{WantedStates.Removed}'");
+            });
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.Name).HasMaxLength(CreateHostedApplicationValidator.NameLength).IsRequired();
+            entity.Property(static e => e.Slug).HasMaxLength(ShortNames.MaxLength).IsRequired();
+            entity.Property(static e => e.Server).HasMaxLength(50).IsRequired();
+            entity.Property(static e => e.TenancyMode).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.SignInMode).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.WantedState).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.ObservedState).HasMaxLength(10).IsRequired();
+            entity.HasIndex(static e => new { e.TenantId, e.Slug }).IsUnique().HasFilter("\"RemovedAt\" IS NULL");
+            entity.HasIndex(static e => new { e.TenantId, e.CreatedAt });
+        });
+        modelBuilder.Entity<ApplicationSetting>(entity =>
+        {
+            entity.ToTable("applications_settings");
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.Name).HasMaxLength(ValueNames.MaxLength).IsRequired();
+            entity.Property(static e => e.Value).HasMaxLength(ValueNames.MaxValueLength).IsRequired();
+            entity.HasOne<HostedApplication>().WithMany().HasForeignKey(static e => e.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(static e => new { e.TenantId, e.ApplicationId, e.Name }).IsUnique();
+        });
+        modelBuilder.Entity<ApplicationSecret>(entity =>
+        {
+            entity.ToTable(ApplicationSecrets.Table);
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.Name).HasMaxLength(ValueNames.MaxLength).IsRequired();
+            // No length: the protected text is longer than the value, and how much depends on the key ring.
+            entity.Property(static e => e.ValueSecret).IsRequired();
+            entity.HasOne<HostedApplication>().WithMany().HasForeignKey(static e => e.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(static e => new { e.TenantId, e.ApplicationId, e.Name }).IsUnique();
+        });
+        modelBuilder.Entity<ApplicationDomain>(entity =>
+        {
+            entity.ToTable("applications_domains", static table =>
+            {
+                table.HasCheckConstraint("CK_applications_domains_State", In(nameof(ApplicationDomain.State), DomainStates.All));
+                table.HasCheckConstraint("CK_applications_domains_IsPrimary", "\"IsPrimary\" IS NULL OR \"IsPrimary\"");
+            });
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.HostName).HasMaxLength(HostNames.MaxLength).IsRequired();
+            entity.Property(static e => e.State).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.CheckNote).HasMaxLength(300);
+            entity.HasOne<HostedApplication>().WithMany().HasForeignKey(static e => e.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(static e => new { e.TenantId, e.HostName }).IsUnique();
+            // Nulls count as different, so any number of domains is not the primary one.
+            entity.HasIndex(static e => new { e.TenantId, e.ApplicationId, e.IsPrimary }).IsUnique();
+        });
+    }
+
+    private static string In(string column, string[] values) => $"\"{column}\" IN ({string.Join(", ", values.Select(static v => $"'{v}'"))})";
+}
+
+/// <summary>Reads and adds rows through the application's context: the tenant filter of the data layer decides what exists.</summary>
+public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedApplicationStore, IApplicationPartsStore
+{
+    /// <inheritdoc />
+    public Task<HostedApplication?> GetAsync(Guid id, CancellationToken cancellationToken)
+        => context.Set<HostedApplication>().SingleOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var wanted = ids.ToList();
+        return await context.Set<HostedApplication>().AsNoTracking().Where(e => wanted.Contains(e.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> SearchAsync(string text, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var needle = text.ToLowerInvariant();
+        // EF Core translates neither a culture nor a StringComparison; ToLower() becomes lower() on the column. The short name is in lower case already.
+#pragma warning disable CA1304, CA1311, CA1862
+        return await context.Set<HostedApplication>().AsNoTracking()
+            .Where(e => e.Name.ToLower().Contains(needle) || e.Slug.Contains(needle))
+            .OrderBy(static e => e.Name).ThenBy(static e => e.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning restore CA1304, CA1311, CA1862
+    }
+
+    /// <inheritdoc />
+    public async Task<HostedApplicationPage> ListAsync(int limit, HostedApplicationPosition? after, CancellationToken cancellationToken)
+    {
+        // Keyset paging: stable under inserts, no offset to skip. The id breaks ties between items of the same instant.
+        var items = context.Set<HostedApplication>().AsNoTracking();
+        if (after is not null)
+        {
+            var (at, id) = (after.CreatedAt, after.Id);
+            items = items.Where(e => e.CreatedAt < at || (e.CreatedAt == at && e.Id.CompareTo(id) < 0));
+        }
+
+        var rows = await items.OrderByDescending(static e => e.CreatedAt).ThenByDescending(static e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new HostedApplicationPage([.. rows.Take(limit)], rows.Count > limit);
+    }
+
+    /// <inheritdoc />
+    public Task<int> CountAsync(CancellationToken cancellationToken) => context.Set<HostedApplication>().CountAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public void Add(HostedApplication entity) => context.Add(entity);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApplicationSetting>> SettingsAsync(Guid applicationId, CancellationToken cancellationToken)
+        => await context.Set<ApplicationSetting>().Where(e => e.ApplicationId == applicationId).OrderBy(static e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApplicationSecret>> SecretsAsync(Guid applicationId, CancellationToken cancellationToken)
+        => await context.Set<ApplicationSecret>().Where(e => e.ApplicationId == applicationId).OrderBy(static e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApplicationDomain>> DomainsAsync(Guid applicationId, CancellationToken cancellationToken)
+        => await context.Set<ApplicationDomain>().Where(e => e.ApplicationId == applicationId).OrderBy(static e => e.HostName).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    void IApplicationPartsStore.Add(object part) => context.Add(part);
+
+    /// <inheritdoc />
+    public void Remove(object part) => context.Remove(part);
+}

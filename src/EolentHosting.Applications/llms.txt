@@ -1,0 +1,13 @@
+# EolentHosting.Applications
+
+> What runs on this server: the applications with their settings, secrets and own domains; later their releases, deployments and the operator's tasks.
+
+## Contract
+
+- [Manifest](EolentHosting.Applications.Api/module.json): permissions, entities, events and operations
+- [Lookups for other modules](EolentHosting.Applications.Contracts/HostedApplicationLookup.cs): get, get many, search
+
+## Docs
+
+- [Module guide](AGENTS.md): layout, how to add an entity, an operation, an event, and the rules that are easy to break
+- [PRD](../../docs/prd/applications.md) and [ERD](../../docs/erd/applications.md)

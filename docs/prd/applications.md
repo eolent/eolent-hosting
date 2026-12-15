@@ -33,7 +33,7 @@
 
 ### Applications
 
-- **A1.** A person with the right creates an application with a display name and a **short name**: 2 to 40 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen. The short name is unique among applications that are not removed, some names are reserved (`console`, `www`, `api`, `internal`), and it never changes, because the database and the volumes are named after it.
+- **A1.** A person with the right creates an application with a display name and a **short name**: 2 to 40 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen. The short name is unique among applications that are not removed, some names are reserved (`console`, `www`, `api`, `internal`, and everything that starts with `xn--`), and it never changes, because the database and the volumes are named after it.
 - **A2.** When creating it the person states the application's **tenancy mode** (`single`, `multi`) and **sign-in mode** (`oidc`, `own`). They decide which settings are required (C2). They can be changed until the first deployment.
 - **A3.** An application has a **wanted state** (`running`, `stopped`, `removed`) and an **observed state** that the operator last reported. Only the wanted state is changed by people. A difference is shown, and `health` turns a lasting one into a problem.
 - **A4.** **Stop** keeps everything and frees memory. **Start** brings back the running release without building or migrating.
@@ -45,7 +45,7 @@
 - **C1.** An administrator sets and clears settings and secrets by name. A secret is never returned, only whether and when it was set. Every change is in the audit log, without a secret's value.
 - **C2.** The **required** settings follow from the modes of A2: for `oidc` the authority, the audience, the web client's id and scopes, and for `single` with `oidc` the first administrator's e-mail address. A deployment with a required setting missing is refused, naming it.
 - **C3.** Values the system needs are **generated** and cannot be set by hand: the database password, and for sign-in mode `own` the token signing key. They are part of an export.
-- **C4.** Names that the renderer uses itself (connection strings, key ring path, proxy names) are refused as settings.
+- **C4.** Names that the renderer uses itself (connection strings, key ring path, proxy names, the runtime's own variables) are refused as settings and secrets. Names are compared without regard to upper and lower case, because .NET configuration does the same.
 - **C5.** A changed value takes effect with the next deployment. The application shows that it has **changes not yet deployed**, and a deployment of the same release (reason `settings`) applies them.
 - **C6.** The authority, the web client's id and its scopes are built **into the web project** by the Eolent template, so changing one of them needs a new build. The system makes a new release from the running release's upload, then deploys it. It does not silently keep the old values in the web project.
 
@@ -53,7 +53,7 @@
 
 - **N1.** When the installation has a root domain, each application is reachable at `<short name>.<root domain>`. Without a root domain an application needs a domain of its own.
 - **N2.** An administrator adds and removes **own domains**. A domain belongs to one application in the installation.
-- **N3.** A new domain is **pending** until the operator has seen that it resolves to this server. Only then is it routed and a certificate requested. A pending domain says which DNS record is expected, and is checked every 5 minutes for 7 days, then on request.
+- **N3.** A new domain is **pending** until the operator has seen that it resolves to this server. Only then is it routed and a certificate requested. A name at or below the installation's root domain is refused. A pending domain says which DNS record is expected, and is checked every 5 minutes for 7 days, then on request.
 - **N4.** Every address is served over HTTPS with an automatically renewed certificate. Plain HTTP redirects.
 - **N5.** One address is the **primary** one; the others redirect to it. Adding, removing or choosing a domain does not restart the application.
 - **N6.** The identity provider must know an `oidc` application's addresses. The system cannot do that; it shows the exact redirect addresses to register, and shows them again when the primary address changes.
