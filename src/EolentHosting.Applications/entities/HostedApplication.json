@@ -1,0 +1,55 @@
+{
+  "definitionVersion": 2,
+  "module": "Applications",
+  "entity": "HostedApplication",
+  "plural": "Applications",
+  "apiPath": "applications",
+  "idParam": "applicationId",
+  "operationPrefix": "applicationsApplications",
+  "fields": [
+    {
+      "name": "name",
+      "type": "string",
+      "required": true,
+      "length": 100
+    },
+    {
+      "name": "slug",
+      "type": "string",
+      "required": true,
+      "length": 40
+    },
+    {
+      "name": "tenancyMode",
+      "type": "string",
+      "required": false,
+      "length": 100,
+      "values": [
+        "Single",
+        "Multi"
+      ],
+      "default": "Single"
+    },
+    {
+      "name": "signInMode",
+      "type": "string",
+      "required": false,
+      "length": 100,
+      "values": [
+        "Oidc",
+        "Own"
+      ],
+      "default": "Oidc"
+    },
+    {
+      "name": "memoryMegabytes",
+      "type": "int",
+      "required": false
+    }
+  ],
+  "create": true,
+  "update": true,
+  "delete": false,
+  "deletePermission": "Delete",
+  "references": {}
+}

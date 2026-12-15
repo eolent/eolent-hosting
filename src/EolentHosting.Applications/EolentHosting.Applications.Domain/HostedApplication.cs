@@ -1,0 +1,152 @@
+using System;
+using Eolent.Kernel.Audit;
+using Eolent.Kernel.Domain;
+using Eolent.Kernel.Tenants;
+
+namespace EolentHosting.Applications.Domain;
+
+/// <summary>One Eolent application that this installation runs (PRD, A1 to A6). The class is not called <c>Application</c>, because that is the name of a layer of every module.</summary>
+public sealed class HostedApplication : ITenantScoped, IVersioned
+{
+    /// <summary>The smallest memory limit of a host, in MB.</summary>
+    public const int MinMemoryMegabytes = 128;
+
+    /// <summary>The largest memory limit of a host, in MB.</summary>
+    public const int MaxMemoryMegabytes = 16384;
+
+    /// <summary>The only server of this product; the column exists because a task names its server (T4).</summary>
+    public const string MainServer = "main";
+
+    /// <summary>The identifier, a UUIDv7 from <c>IIdGenerator</c>.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>The tenant the row belongs to; the data layer stamps it and never lets it change.</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>The display name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The short name (A1). It never changes: the database and the volumes are named after it.</summary>
+    public string Slug { get; init; } = string.Empty;
+
+    /// <summary>The server it runs on.</summary>
+    public string Server { get; init; } = MainServer;
+
+    /// <summary>One of <see cref="TenancyModes"/>.</summary>
+    public string TenancyMode { get; private set; } = TenancyModes.OneOrganisation;
+
+    /// <summary>One of <see cref="SignInModes"/>.</summary>
+    public string SignInMode { get; private set; } = SignInModes.Oidc;
+
+    /// <summary>The memory limit of the host (A6).</summary>
+    public int MemoryMegabytes { get; set; }
+
+    /// <summary>What people want, one of <see cref="WantedStates"/> (A3).</summary>
+    public string WantedState { get; private set; } = WantedStates.Stopped;
+
+    /// <summary>What the operator last reported, one of <see cref="ObservedStates"/> (A3).</summary>
+    public string ObservedState { get; private set; } = ObservedStates.None;
+
+    /// <summary>When the operator reported it.</summary>
+    public DateTimeOffset? ObservedAt { get; private set; }
+
+    /// <summary>When a setting or secret last changed (C5). Every such change writes it, so two changes at once cannot both be saved: the version of this row is what keeps a name from being a setting and a secret.</summary>
+    public DateTimeOffset? SettingsChangedAt { get; private set; }
+
+    /// <summary>When the instructions of the last successful deployment were built; null before the first one.</summary>
+    public DateTimeOffset? SettingsDeployedAt { get; private set; }
+
+    /// <summary>When the removal finished.</summary>
+    public DateTimeOffset? RemovedAt { get; private set; }
+
+    /// <summary>When the row was created.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The concurrency token and the version the API shows; the data layer sets it on every change. Not audited: it changes with every change.</summary>
+    [AuditIgnore]
+    public string Version { get; set; } = string.Empty;
+
+    /// <summary>Bookkeeping that changes with every change: kept out of the change sets of the audit entries.</summary>
+    [AuditIgnore]
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The modes are fixed by the first deployment (A2): the database was made for them.</summary>
+    public bool ModesAreFixed => SettingsDeployedAt is not null;
+
+    /// <summary>A removed application is history: nothing about it changes any more.</summary>
+    public bool IsRemoved => WantedState == WantedStates.Removed;
+
+    /// <summary>A changed value waits for the next deployment (C5). Before the first one nothing runs, so nothing is behind.</summary>
+    public bool HasUndeployedChanges => SettingsDeployedAt is { } deployed && SettingsChangedAt is { } changed && changed > deployed;
+
+    /// <summary>Sets the modes. The caller has checked the values and <see cref="ModesAreFixed"/>.</summary>
+    public void SetModes(string tenancyMode, string signInMode)
+    {
+        if (ModesAreFixed && (tenancyMode != TenancyMode || signInMode != SignInMode))
+        {
+            throw new InvalidOperationException("The modes of an application do not change after its first deployment.");
+        }
+
+        TenancyMode = tenancyMode;
+        SignInMode = signInMode;
+    }
+
+    /// <summary>A setting or secret was set, changed or cleared.</summary>
+    public void MarkSettingsChanged(DateTimeOffset now)
+    {
+        SettingsChangedAt = now;
+        UpdatedAt = now;
+    }
+}
+
+/// <summary>How the application separates its tenants (A2).</summary>
+public static class TenancyModes
+{
+    /// <summary>One organisation.</summary>
+    public const string OneOrganisation = "Single";
+
+    /// <summary>Many tenants.</summary>
+    public const string ManyTenants = "Multi";
+
+    /// <summary>All of them.</summary>
+    public static readonly string[] All = [OneOrganisation, ManyTenants];
+}
+
+/// <summary>How people sign in to the application (A2).</summary>
+public static class SignInModes
+{
+    /// <summary>At an identity provider.</summary>
+    public const string Oidc = "Oidc";
+
+    /// <summary>With the application's own accounts and tokens.</summary>
+    public const string Own = "Own";
+
+    /// <summary>All of them.</summary>
+    public static readonly string[] All = [Oidc, Own];
+}
+
+/// <summary>What people want of an application (A3).</summary>
+public static class WantedStates
+{
+    /// <summary>It runs.</summary>
+    public const string Running = "Running";
+
+    /// <summary>It is kept and does not run.</summary>
+    public const string Stopped = "Stopped";
+
+    /// <summary>It is gone; final.</summary>
+    public const string Removed = "Removed";
+
+    /// <summary>All of them.</summary>
+    public static readonly string[] All = [Running, Stopped, Removed];
+}
+
+/// <summary>What the operator reported (A3).</summary>
+public static class ObservedStates
+{
+    /// <summary>Nothing of it is on the server.</summary>
+    public const string None = "None";
+
+    /// <summary>All of them.</summary>
+    public static readonly string[] All = [None, "Starting", "Running", "Unhealthy", "Stopped", "Unknown"];
+}

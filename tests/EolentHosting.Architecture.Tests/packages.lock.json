@@ -738,6 +738,53 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "eolenthosting.applications": {
+        "type": "Project",
+        "dependencies": {
+          "EolentHosting.Applications.Api": "[1.0.0, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )",
+          "EolentHosting.Applications.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.api": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )",
+          "Eolent.Kernel.AspNetCore": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.application": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )",
+          "Eolent.Kernel.Validation": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.contracts": {
+        "type": "Project"
+      },
+      "eolenthosting.applications.domain": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )"
+        }
+      },
+      "eolenthosting.applications.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel.Data": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )"
+        }
+      },
       "eolenthosting.host": {
         "type": "Project",
         "dependencies": {
@@ -748,6 +795,7 @@
           "Eolent.Kernel.Data.PostgreSql": "[0.2.0-alpha.9, )",
           "Eolent.Localization": "[0.2.0-alpha.9, )",
           "Eolent.Settings": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications": "[1.0.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.15, )",
           "Npgsql.OpenTelemetry": "[10.0.4, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.21.0, )",

@@ -23,13 +23,14 @@ One team that runs its own applications on one Linux server. It is not a platfor
 | Path | What |
 |---|---|
 | `src/EolentHosting.Host/` | The Console's host |
+| `src/EolentHosting.Applications/` | The module `applications`: so far applications, their settings, secrets and own domains |
 | `web/` | The Console's web project |
 | `tests/` | The tests; the architecture tests apply Eolent's layer rules |
 | `deploy/`, [DEPLOYMENT.md](DEPLOYMENT.md) | The Console's own deployment kit from the Eolent template |
 
 ```bash
 dotnet build
-dotnet test
+dotnet test        # needs Docker: the module's tests start a PostgreSQL
 ```
 
 ## Contributing

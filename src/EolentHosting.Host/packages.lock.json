@@ -817,6 +817,53 @@
           "Microsoft.IdentityModel.Tokens": "8.19.2"
         }
       },
+      "eolenthosting.applications": {
+        "type": "Project",
+        "dependencies": {
+          "EolentHosting.Applications.Api": "[1.0.0, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )",
+          "EolentHosting.Applications.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.api": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )",
+          "Eolent.Kernel.AspNetCore": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.application": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )",
+          "Eolent.Kernel.Validation": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )"
+        }
+      },
+      "eolenthosting.applications.contracts": {
+        "type": "Project"
+      },
+      "eolenthosting.applications.domain": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel": "[0.2.0-alpha.9, )"
+        }
+      },
+      "eolenthosting.applications.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "Eolent.Kernel.Data": "[0.2.0-alpha.9, )",
+          "EolentHosting.Applications.Application": "[1.0.0, )",
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )"
+        }
+      },
       "Eolent.Kernel": {
         "type": "CentralTransitive",
         "requested": "[0.2.0-alpha.9, )",

@@ -1,0 +1,20 @@
+{
+  "Applications.Applications.SlugTaken.Title": "The short name is already in use",
+  "Applications.Applications.SlugTaken.Detail": "An application with the short name {slug} already exists.",
+  "Applications.Applications.ModesFixed.Title": "The modes cannot change any more",
+  "Applications.Applications.ModesFixed.Detail": "The tenancy mode and the sign-in mode were fixed by the first deployment.",
+  "Applications.Applications.Removed.Title": "The application is removed",
+  "Applications.Applications.Removed.Detail": "A removed application cannot be changed.",
+  "Applications.Applications.Busy.Title": "Someone else changed this application",
+  "Applications.Applications.Busy.Detail": "Another change was saved at the same moment, so this one was not. Try again.",
+  "Applications.Applications.TooMany.Title": "There are too many",
+  "Applications.Applications.TooMany.Detail": "An application can have at most {max} of these.",
+  "Applications.Settings.NameTaken.Title": "The name is already used",
+  "Applications.Settings.NameTaken.Detail": "This application already has a setting or a secret named {name}.",
+  "Applications.Settings.Reserved.Title": "The system sets this value",
+  "Applications.Settings.Reserved.Detail": "{name} is set by the system and cannot be set or changed by hand.",
+  "Applications.Domains.Taken.Title": "The domain is already in use",
+  "Applications.Domains.Taken.Detail": "{hostName} already belongs to an application.",
+  "Applications.Domains.UnderRoot.Title": "The domain belongs to the installation",
+  "Applications.Domains.UnderRoot.Detail": "{hostName} is under the root domain of this installation, where applications get their address by themselves."
+}

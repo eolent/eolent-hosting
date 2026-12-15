@@ -2,7 +2,16 @@
   <Folder Name="/src/">
     <Project Path="src/EolentHosting.Host/EolentHosting.Host.csproj" />
   </Folder>
+  <Folder Name="/src/EolentHosting.Applications/">
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Api/EolentHosting.Applications.Api.csproj" />
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Application/EolentHosting.Applications.Application.csproj" />
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Contracts/EolentHosting.Applications.Contracts.csproj" />
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Domain/EolentHosting.Applications.Domain.csproj" />
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Infrastructure/EolentHosting.Applications.Infrastructure.csproj" />
+    <Project Path="src/EolentHosting.Applications/EolentHosting.Applications/EolentHosting.Applications.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/EolentHosting.Applications.Tests/EolentHosting.Applications.Tests.csproj" />
     <Project Path="tests/EolentHosting.Architecture.Tests/EolentHosting.Architecture.Tests.csproj" />
   </Folder>
 </Solution>

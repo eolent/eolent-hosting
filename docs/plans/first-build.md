@@ -13,10 +13,10 @@ One pull request each; the next starts when the one before is merged, except whe
 |---|---|---|---|
 | **B1** | The Console generated from the Eolent template (single tenant, web project), with CI | it builds, migrates on PostgreSQL, answers ready, refuses a call without a token | — |
 | **B2** | **The trial** of the open questions in the module map, section 10, on a real engine. Findings are written into the module map; no product code | the three questions below have an answer | — |
-| **B3** | Application, settings, secrets, domains: rules, API, data (A1 to A4, A6, C1 to C5, N1, N2, X1, X2) | an application can be described completely; no secret comes back from any operation | B1 |
+| **B3** | Application, settings, secrets, domains: rules, API, data (A1 to A3, A6, C1 to C5, N1, N2, X1, X2). **Done** | an application can be described completely; no secret comes back from any operation | B1 |
 | **B4** | Uploads: receiving, storing and checking an archive (U1 to U6) | every kind of bad archive is refused before anything is written outside its folder | B3 |
-| **B5** | The task queue and the internal API (T1 to T8), with releases and deployments as records (R1 to R4, D1, D2, D8 to D10) | two test operators never get the same task; a lost one is ended; a late result is refused | B3 |
-| **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | instructions become a Compose file; each field outside the allowlist is refused | B2, B5 |
+| **B5** | The task queue and the internal API (T1 to T8), with releases and deployments as records (R1 to R4, D1, D2, D8 to D10), and start and stop (A4), which are tasks | two test operators never get the same task; a lost one is ended; a late result is refused | B3 |
+| **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | instructions become a Compose file; each field outside the allowlist is refused; the operator reports the server's memory, shown next to the sum of the limits (A6) | B2, B5 |
 | **B7** | The engine adapter for Komodo, the application's database and login, and the server setup scripts | an application's containers start on a fresh Ubuntu server made by the scripts | B6 |
 | **B8** | The whole deployment: build, migrate, start, confirm, roll back; start, stop, remove; changed sign-in settings (C6, D3 to D7, A5) | the acceptance tests of the PRD pass with a recorded engine | B4, B7 |
 | **B8a** | `login` and `deploy` of the `eolent` command line and its tool server, in the Eolent repository: pack the folder without secrets and local databases, upload, follow, return the address or the build error | a coding agent on a laptop puts an application online and repairs a failed build without help | B8 |

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Applications.Api</RootNamespace>
+    <Description>The Applications module: its manifest, its registration and its operations.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.AspNetCore" />
+    <PackageReference Include="Eolent.Kernel" />
+    <PackageReference Include="Eolent.Architecture" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="module.json" />
+    <EmbeddedResource Include="i18n\*.json" LogicalName="i18n/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EolentHosting.Applications.Application\EolentHosting.Applications.Application.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
+    <ProjectReference Include="..\EolentHosting.Applications.Infrastructure\EolentHosting.Applications.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
