@@ -1,0 +1,11 @@
+# Dependency updates. The application's ecosystems (nuget, npm) are added with the code that needs them; add their files
+# to DEPENDABOT_PATHS in .github/workflows/dco.yml at the same time.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: deps

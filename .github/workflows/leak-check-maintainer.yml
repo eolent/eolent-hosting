@@ -1,0 +1,64 @@
+name: Leak check (maintainer run)
+
+# For pull requests from forks, which get no secrets in the normal "Leak check". A maintainer starts this workflow
+# (Actions tab, Run workflow) with the pull request's number. It runs on the default branch with the secret and treats
+# the pull request as data: it fetches the pull request's commits with git and scans them with grep, it never checks
+# them out, builds them or runs anything from them. The result is posted as the commit status "Leak check" on the
+# pull request's head commit, which is what the branch rules require.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: read
+
+jobs:
+  scan:
+    name: Scan a fork pull request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scan and report
+        env:
+          DENYLIST: ${{ secrets.HOSTING_DENYLIST }}
+          PR: ${{ inputs.pr }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$PR" in ''|*[!0-9]*) echo "::error::The pull request number must be digits."; exit 1;; esac
+          [ -n "$DENYLIST" ] || { echo "::error::The secret HOSTING_DENYLIST is empty or missing."; exit 1; }
+          read -r base head title < <(gh api "repos/$REPO/pulls/$PR" --jq '[.base.sha,.head.sha,(.title|gsub("\\s";" "))]|join(" ")')
+          body=$(gh api "repos/$REPO/pulls/$PR" --jq '.body // ""')
+          git init -q .
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git fetch -q --no-tags "$SERVER/$REPO" "refs/pull/$PR/head"
+          [ "$(git rev-parse FETCH_HEAD)" = "$head" ] || { echo "::error::The pull request moved while it was scanned; run again."; exit 1; }
+          git fetch -q --no-tags "$SERVER/$REPO" "$base"
+          printf '%s\n' "$DENYLIST" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/denylist"
+          {
+            printf '%s\n%s\n' "$title" "$body"
+            git log --format=%B "$base..$head"
+            git log -p --unified=0 --no-merges --format= "$base..$head" | grep -E '^\+' || true
+            git diff --unified=0 "$base...$head" | grep -E '^\+' || true
+            git diff --name-only "$base...$head"
+          } > "$RUNNER_TEMP/scanned"
+          status=0
+          hits=$(grep -c -i -E -f "$RUNNER_TEMP/denylist" "$RUNNER_TEMP/scanned") || status=$?
+          [ "$status" -le 1 ] || { echo "::error::The internal-names list could not be read as patterns (grep exit $status). The check fails closed."; exit 1; }
+          if [ "$hits" -ne 0 ]; then
+            state=failure; desc="$hits line(s) match the internal-names list"
+          else
+            state=success; desc="No internal names found (maintainer run)"
+          fi
+          gh api "repos/$REPO/statuses/$head" -f state="$state" -f context="Leak check" -f description="$desc"
+          [ "$state" = success ]
