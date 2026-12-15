@@ -8,6 +8,8 @@ name: Leak check
 
 on:
   pull_request:
+    # `edited`: the title and the description are scanned too, so a change of them runs the check again.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
