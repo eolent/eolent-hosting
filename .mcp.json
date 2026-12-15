@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "eolent": {
+      "type": "stdio",
+      "command": "dnx",
+      "args": ["Eolent.Cli@0.2.0-alpha.9", "--yes", "mcp"],
+      "env": { "DOTNET_NUGET_SIGNATURE_VERIFICATION": "true" }
+    }
+  }
+}

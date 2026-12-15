@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+      - name: The manifest operations of the modules match their code
+        run: ASPNETCORE_ENVIRONMENT=Development dotnet run --no-build -c Release --project src/EolentHosting.Host -- --manifests=check
+
+  format:
+    name: format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore --locked-mode
+      - run: dotnet format --no-restore --verify-no-changes
+
+  # The host on a real PostgreSQL: the migrations apply, the host starts and answers ready, and a call without a token is refused.
+  postgres:
+    name: host on PostgreSQL
+    runs-on: ubuntu-latest
+    env:
+      APP_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=eolenthosting
+      Authentication__Authority: https://issuer.example.test
+      Authentication__Audience: eolenthosting
+      ASPNETCORE_ENVIRONMENT: Development
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eolenthosting
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: Apply the migrations
+        run: dotnet run --no-build -c Release --project src/EolentHosting.Host -- --migrate
+      - name: Start the host
+        run: |
+          ASPNETCORE_URLS=http://localhost:8080 nohup dotnet run --no-build -c Release --project src/EolentHosting.Host > "$RUNNER_TEMP/host.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health/ready; then echo; exit 0; fi
+            if ! kill -0 "$pid" 2>/dev/null; then echo "The host exited while starting"; cat "$RUNNER_TEMP/host.log"; exit 1; fi
+            sleep 1
+          done
+          echo "The host did not become ready within 60 seconds"; cat "$RUNNER_TEMP/host.log"; exit 1
+      - name: A call without a token is refused
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/me/access)" = 401
+      # The runner has what the image may lack (time zone files, native libraries): the built image itself must start and migrate.
+      - name: The built image migrates with its own runtime
+        run: |
+          docker build -t eolenthosting:ci .
+          docker run --rm --network host -e APP_CONNECTION="$APP_CONNECTION" eolenthosting:ci --migrate
+      - name: The host's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/host.log"
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
