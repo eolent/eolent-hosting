@@ -80,7 +80,7 @@
 - **D2.** An application has **at most one deployment running and one waiting**. A newer request replaces the waiting one, which becomes `superseded`.
 - **D3.** The steps are: **build** (when needed), **backup** (when the release differs from the running one and there is a database), **migrate**, **start**, **confirm**. The progress shows the step. The backup is another module's work: `applications` offers a point where a module can put a task **before** a deployment or a removal, and `backups` uses it. Without such a module the step is skipped.
 - **D4.** A failed backup, build or migration stops the deployment while the old version keeps running. Migrations that had already succeeded stay applied, and the deployment says so.
-- **D5.** **Confirm** waits until the host reports ready, at most 5 minutes. If it does not and **no migration was applied**, the previous release is started again and the deployment is `failed` with the note `restored previous`. If a migration was applied, the system does not guess: the new version stays, the deployment is `failed`, and the person decides.
+- **D5.** **Confirm** waits until the host reports ready (`/health/ready`, not the engine's answer or the container's health, which are green for a host that cannot serve), at most 5 minutes. If it does not and **no migration was applied**, the previous release is started again and the deployment is `failed` with the note `restored previous`. If a migration was applied, the system does not guess: the new version stays, the deployment is `failed`, and the person decides.
 - **D6.** Replacing the version means a short interruption, usually seconds. It is measured and shown with the deployment. There is no promise of zero interruption.
 - **D7.** **Rollback** deploys an earlier kept release. When the database's latest migration is the one that release knows (R3), it is allowed at once. When newer migrations have been applied, the person must confirm that they only added things; the confirmation is recorded with the deployment. The system never migrates a database back.
 - **D8.** A waiting deployment can be cancelled. A running one can be cancelled only while it builds.
@@ -157,7 +157,9 @@ They carry ids, the short name, the release number, the state and the failure co
 
 ## 9. Signing in from the command line
 
-The command line signs a person in at the installation's own identity provider (OAuth device authorization, or the browser with a local address) and sends the access token like the web does. An unauthenticated operation of the Console tells it the issuer, client id and scopes. An unattended caller uses a client of the identity provider. The Console issues no keys of its own.
+The command line signs a person in at the installation's own identity provider (OAuth device authorization, or the browser with a local address) and sends the access token like the web does. An unauthenticated operation of the Console tells it the issuer, client id and scopes. The command line keeps that sign-in on the computer, in the operating system's credential store where there is one, and renews it without asking. It must end 30 days after its last use (to be verified with the identity provider in step B8a), which is a setting of the identity provider; the documentation says which one. Disabling the person in the Console stops their deployments within the time the identity module allows (60 seconds at most), whatever the computer still holds. The tokens are never printed, logged or given to a coding agent.
+
+An unattended caller uses a client of the identity provider. The Console issues no keys of its own.
 
 ## 10. Out of scope for v1
 
@@ -166,7 +168,7 @@ Deploying from a Git repository; uploading ready images; more than one host inst
 ## 11. Open questions
 
 1. **Supported Eolent versions.** U3 needs a range. The first build supports the version it is built with; how many older ones is decided when the second one is released.
-2. **How the operator learns that a migration was applied** (D5). It compares the latest migration before and after the step, as the backup manifest of the deployment kit does. To confirm in the first build.
+2. **How the operator learns that a migration was applied** (D5). It compares the latest migration before and after the step, as the backup manifest of the deployment kit does. **Confirmed by [the trial](../plans/trial-of-the-engine.md)**, with a new, an empty and a failing migration.
 
 ## 12. Enforced by
 
