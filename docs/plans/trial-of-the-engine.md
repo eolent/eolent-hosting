@@ -24,7 +24,7 @@ Done on 2026-12-15 with Komodo 2.4.0 and a generated Eolent 0.2.0-alpha.9 applic
 - **The migration is a step of its own**: `RunStackService` on a service behind a Compose profile. `DeployStack` does not start that service.
 - A failing migration makes the step fail, leaves nothing half made (PostgreSQL rolls it back), and the old version keeps answering.
 - **The engine's success is not the application's.** A release whose database was behind was reported as deployed, and its container as `healthy`, while `/health/ready` answered 503. The container's health check is for liveness only. **Confirm (D5) must ask `/health/ready`.**
-- **Rollback** to the release before took about 6 seconds until ready. An old release also started on a database with a newer migration that only added a table, and its migration step then changed nothing.
+- **Rollback** to the release before took about 6 seconds until ready. An old release also started on a database with a newer migration that only added a table, and its migration step then changed nothing. The confirmation of D7 is Console code that does not exist yet, so it was not part of this.
 - The application ran without capabilities, with `no-new-privileges` and a memory limit.
 
 ## Numbers

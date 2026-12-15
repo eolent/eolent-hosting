@@ -19,9 +19,9 @@ One pull request each; the next starts when the one before is merged, except whe
 | **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | instructions become a Compose file; each field outside the allowlist is refused | B2, B5 |
 | **B7** | The engine adapter for Komodo, the application's database and login, and the server setup scripts | an application's containers start on a fresh Ubuntu server made by the scripts | B6 |
 | **B8** | The whole deployment: build, migrate, start, confirm, roll back; start, stop, remove; changed sign-in settings (C6, D3 to D7, A5) | the acceptance tests of the PRD pass with a recorded engine | B4, B7 |
-| **B8a** | `login`, `deploy` and `logs` of the `eolent` command line and its tool server, in the Eolent repository: pack the folder without secrets and local databases, upload, follow, return the address or the build error | a coding agent on a laptop puts an application online and repairs a failed build without help | B8 |
+| **B8a** | `login` and `deploy` of the `eolent` command line and its tool server, in the Eolent repository: pack the folder without secrets and local databases, upload, follow, return the address or the build error | a coding agent on a laptop puts an application online and repairs a failed build without help | B8 |
 | **B9** | Addresses: checking a domain, routing, certificates, redirects (N3 to N6) | an own domain gets a certificate on a real server | B8 |
-| **B10** | Logs on the server's side (L1, L2; the `logs` command of B8a works once this is there) and the notice of newer Eolent versions (V1) | a secret printed by an application does not reach the Console | B8 |
+| **B10** | Logs (L1, L2) with the `logs` command of the command line and its tool server, and the notice of newer Eolent versions (V1) | a secret printed by an application does not reach the Console | B8 |
 | **B11** | The screens: applications, a deployment followed live, settings, domains | a person does everything above without the API | B8 |
 | **B12** | One end-to-end check in CI with a real engine: generate an application, upload, deploy, change, deploy, roll back | it runs every night | B9, B11 |
 
