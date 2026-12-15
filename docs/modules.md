@@ -40,7 +40,7 @@ flowchart LR
 | **Operator** | A separate process without a public address. Asks the Console for work, does it, reports the result | The internal API, the engine, the administrator login of the shared PostgreSQL, the backup storage |
 | **Backup timer of the Console** | A scheduled task of the server itself, installed by the setup scripts. Backs up the Console ([backups PRD](prd/backups.md), B9) and leaves a small result file that the operator passes on | The Console's database, key ring and uploads, read only; its own storage credential. No network port and no caller: nothing can ask it for anything |
 | **Engine** | Komodo, a separate GPL-3.0 program, installed unmodified and called over its HTTP API | The container runtime |
-| **Builder** | A container of its own with a limit on memory and processors, in which uploads are built. It is **privileged**, because the build tool needs that, and is made once by the setup scripts; it runs the team's own code | The internet, to fetch packages. It gets no secret and no container socket. Firewall rules keep it from the engine's API, the databases and the metadata service |
+| **Builder** | A container of its own with a limit on memory and processors, in which uploads are built. It is **privileged**, because the build tool needs that, and is made once by the setup scripts; it runs the team's own code | The internet, to fetch packages. It gets no secret and no container socket. Firewall rules **must** keep it from the engine's API, the databases and the metadata service; not yet tested on a server |
 | **Reverse proxy** | The only public ports (80 and 443). Certificates | The Console's web and the applications' web containers |
 | **Shared PostgreSQL** | One database and one login per application | The applications and the operator |
 
@@ -89,7 +89,7 @@ The exact rules are in the [applications PRD](prd/applications.md), T1 to T8.
 | Application to server | No privileged container, host path, engine socket or host network; memory and process limits; a non-root user where the image has one |
 | Application to application | A network per application; its own database and login; no shared volumes |
 | Application to operator, engine, metadata service | Firewall rules of the setup scripts; only the shared PostgreSQL is reachable inside |
-| Building an upload | Runs the team's own code with network access to fetch packages, with limits on memory and time, and without any secret. The limit on memory needs a builder of its own, and a firewall rule keeps a build from the engine's API ([trial](plans/trial-of-the-engine.md)). Because the builder is privileged, code that breaks out of a build step could reach the whole server. **It is not a sandbox for code from strangers** |
+| Building an upload | Runs the team's own code with network access to fetch packages, with limits on memory and time, and without any secret. The limit on memory needs a builder of its own, and a firewall rule must keep a build from the engine's API, which is not yet tested on a server ([trial](plans/trial-of-the-engine.md)). Because the builder is privileged, code that breaks out of a build step could reach the whole server. **It is not a sandbox for code from strangers** |
 | Secrets | Stored with Eolent's secret protector, one purpose per record ([ADR 0026](https://github.com/eolent/eolent/blob/main/docs/adr/0026-secrets-that-belong-to-a-record.md)); never returned by an API, logged or put in an event |
 
 ## 6. Roles
