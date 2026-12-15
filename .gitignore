@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+artifacts/
+
+# Deployment: secrets and backups stay on the machine.
+deploy/.env
+deploy/backups/
+deploy/key-backups/
