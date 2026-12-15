@@ -65,14 +65,14 @@
 - **U3.** It must be an Eolent application this version can run: `eolent.json` at the root with the stack `dotnet` and the database `postgresql`, a `Dockerfile`, at least one migration, and an Eolent version in the supported range. Otherwise it is refused with the reason and what to do.
 - **U4.** An archive that contains a file that usually holds secrets (`.env`, private keys, the backup folders of the deployment kit) is refused, naming the files. The command line leaves them out; this is the second check.
 - **U5.** The same content uploaded twice (same checksum, same application) is stored once.
-- **U6.** An upload is kept as long as one of its releases is kept (R4). One that led to no release is deleted after a day.
+- **U6.** An upload is kept as long as one of its releases is kept or its source is still needed (R4). One that led to no release is deleted after a day.
 
 ### Releases
 
 - **R1.** A build makes the images of the host and, when there is one, the web project, tagged with the application and the release number. It gets no secret and no runtime setting except those of C6. It has a time limit (default 20 minutes) and a memory limit.
 - **R2.** A build that fails changes nothing that runs. The release records a stable failure code and the end of the build log, so that an agent can correct the source and upload again. A build whose task was lost (T5) counts as failed.
 - **R3.** A release records its upload, the Eolent version, the digests of its images, and after its first successful deployment the **latest migration** in the database.
-- **R4.** The running release, the previous one and the last 5 built ones are kept, with images and source. Older ones lose both and keep their record. They can no longer be deployed.
+- **R4.** The running release, the previous one and the last 5 built ones are kept, with images and source. Older ones lose their images and can no longer be deployed; they keep their record. Their source goes too, unless another module still needs it: `backups` keeps the source of every release that one of its kept backups was made under.
 
 ### Deployments
 

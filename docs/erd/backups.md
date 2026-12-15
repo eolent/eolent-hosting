@@ -42,7 +42,7 @@ There are exactly two places with different duties, so they are settings and not
 | `applicationId` | uuid | no | `applications` |
 | `applicationSlug` | text(40) | no | Copy |
 | `releaseNumber` | int | no | Copy: the release that ran (R4) |
-| `reason` | text(15) | no | `nightly`, `person`, `beforeDeployment`, `beforeRemoval`, `beforeRestore`, `export` |
+| `reason` | text(20) | no | `nightly`, `person`, `beforeDeployment`, `beforeRemoval`, `beforeRestore`, `export` |
 | `note` | text(300) | yes | B2 |
 | `requestedBySubject` | text(200) | yes | |
 | `state` | text(10) | no | `waiting`, `running`, `good`, `failed`, `deleted` |
