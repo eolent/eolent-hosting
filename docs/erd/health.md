@@ -45,7 +45,7 @@ The outgoing call to `HeartbeatUrl` is made by the operator, after it has got th
 | `mutedReason` | text(300) | yes | |
 | `mutedBySubject` | text(200) | yes | |
 
-Checks: `state` in its set; `mutedReason` not null when muted; not both `mutedUntil` and `mutedForever`.
+Checks: `state` in its set; `mutedReason` not null when muted; not both `mutedUntil` and `mutedForever`; `mutedForever` only when `kind` is `noCopyOutside` or `copyNotEncrypted`, the two notices (M5).
 Indexes: unique `(tenantId, scopeKey, kind)`.
 
 Rows are made by the evaluation when an application appears and deleted when its removal has finished.
@@ -89,5 +89,5 @@ Indexes: unique `(tenantId, server)`: one row per server, replaced by each repor
 | Rule | Where it is checked |
 |---|---|
 | One evaluation at a time per scope | The check's `version`; the one that loses reads again. The unique index of Problem is the guarantee that only one opens |
-| `mutedForever` only for a notice, 90 days at most | The use case |
+| A mute with an end date ends at most 90 days ahead (M5) | The use case, because the database has no fixed "now" |
 | No application text in `finding` | The texts are made from a fixed list with numbers, dates and names of checks |

@@ -37,7 +37,7 @@
 - **A2.** When creating it the person states the application's **tenancy mode** (`single`, `multi`) and **sign-in mode** (`oidc`, `own`). They decide which settings are required (C2). They can be changed until the first deployment.
 - **A3.** An application has a **wanted state** (`running`, `stopped`, `removed`) and an **observed state** that the operator last reported. Only the wanted state is changed by people. A difference is shown, and `health` turns a lasting one into a problem.
 - **A4.** **Stop** keeps everything and frees memory. **Start** brings back the running release without building or migrating.
-- **A5.** **Remove** needs the application's short name typed again and its own permission. It first makes a last backup when there is a database; if that backup fails, nothing is removed unless the person asks again without it. Then the containers, database, login, volumes and images go. The record and its history stay. Backups stay for their retention (backups PRD, G3). The short name is free again only when the removal has finished.
+- **A5.** **Remove** needs the application's short name typed again and its own permission. It first makes a last backup when there is a database; if that backup fails, nothing is removed unless the person asks again without it, as a recorded decision to lose data (backups PRD, B3). Then the containers, database, login, volumes and images go. The record and its history stay. Backups stay for their retention (backups PRD, G3). The short name is free again only when the removal has finished.
 - **A6.** Each application has a **memory limit** for its host (default 512 MB), changed by an administrator. The sum of the limits is shown next to the server's memory. Exceeding it is a warning, not a refusal.
 
 ### Settings and secrets
@@ -122,6 +122,8 @@
 | Deployment | `waiting` → `running` → `succeeded`, `failed` or `lost`; `waiting` → `cancelled` or `superseded`; `running` → `cancelled` only while it builds |
 | Domain | `pending` → `active`; `active` → `pending` when it no longer resolves here for 24 hours |
 | Task | `queued` → `running` → `succeeded`, `failed` or `lost`; `queued` → `cancelled`; `running` → `cancelled` only for a build |
+
+A deployment has up to three tasks: build, backup and the deployment itself. It is `running` from the claim of the first one, so its release can still be `waiting` or `building`; `step` says which. It ends when the last task ends or one fails. Its release is `built` when the build task succeeds and stays so whatever happens later.
 
 ## 6. Permissions
 

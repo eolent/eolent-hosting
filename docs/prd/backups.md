@@ -36,13 +36,13 @@ Backup, drill and restore do what the scripts of Eolent's deployment kit do (`ba
 
 - **B1.** Every night each application with a database is backed up, starting at a set time (default 02:00 in the installation's time zone), stopped ones included. The application keeps running.
 - **B2.** A person with the right makes a backup at any time, with a note.
-- **B3.** A backup is made **before a deployment** that changes the release, **before a removal** and **before a restore**. If it fails, what was to follow does not happen (except a removal that the person asked for again without it).
+- **B3.** A backup is made **before a deployment** that changes the release, **before a removal** and **before a restore**. If it fails, what was to follow does not happen. The only exception is a removal that a person with the right to remove asks for again **without a backup**: that is a decision to lose data, so it is asked as such, needs the short name typed again, and has its own audit entry with the reason the backup failed.
 - **B4.** A backup is good only when the dump is complete and readable, the manifest comes from the dump's snapshot, the key ring holds at least one key, and all checksums are stored. Anything less is recorded as failed, its files are deleted, and older backups stay.
 - **B5.** A backup stays on the server, the dump and the key ring in different folders with different owners.
 - **B6.** An administrator can set **two storage places** outside the server (S3-compatible): one for dumps, one for key rings. They must differ in bucket and in credential; a setup where they do not is refused. Each good backup is copied to both. Without them the backups exist on this server only, and `health` says so for as long as it is true.
 - **B7.** The credentials for these places need to write and read, **not delete**. The system never deletes there; the age limit is a rule of the storage itself. So neither a fault here nor an intruder on the server can delete the copies. The documentation shows the rule to set.
 - **B8.** With a set **public encryption key** ([age](https://age-encryption.org)), files are encrypted before they leave the server. The private key is never on the server: the administrator keeps it, and needs it to restore from a copy outside. Without a public key the copies are sent unencrypted, and `health` shows a notice.
-- **B9.** The Console itself (its database, its key ring and the stored uploads of kept releases) is backed up every night the same way, by the operator on its own schedule, so that it does not depend on the Console's queue.
+- **B9.** The Console itself (its database, its key ring and the stored uploads of kept releases) is backed up every night with the same formats and storage places, by a scheduled task of the server, **not by the operator**: the operator never gets access to the Console's database or keys, and the Console's recovery does not depend on the Console's queue. The operator only passes on the result file (time, outcome, checksums), so that `health` can see it.
 
 ### Drills
 
@@ -135,7 +135,7 @@ Restoring to any moment between two backups; restoring single tables; copies of 
 
 ## 10. Open questions
 
-1. **Releasing the binding of people when the identity provider changes (I5).** Either Eolent's identity module gets an operation "invite everyone again", which clears issuer and subject and keeps roles, or the import does it on the restored database. The first is right, because only the identity module knows its data. It has to be proposed to Eolent before the import is built.
+1. **Releasing the binding of people when the identity provider changes (I5).** Either Eolent's identity module gets an operation "invite everyone again", which clears issuer and subject and keeps roles, or the import does it on the restored database. The first is right, because only the identity module knows its data. It has to be proposed to Eolent before the import is built, with these conditions: an administrator starts it for one named old issuer and one named new one; a person is bound again only by an e-mail address that the new issuer marks as **verified**; people with an administrator role are confirmed one by one; every new binding is in the audit log. Otherwise whoever controls an address at the new provider could take over someone's roles.
 2. **Files outside the database.** Eolent has no file storage module yet. When it comes, a backup and an export must contain the files, or E5 is broken.
 3. **Size.** Exports pass through the Console. From what size this needs another way is measured with the first real applications.
 

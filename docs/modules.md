@@ -38,6 +38,7 @@ flowchart LR
 |---|---|---|
 | **Console** | An Eolent application (.NET API, React web, its own PostgreSQL). Records what should run, who may do what, and what happened | Its own database. **Not** the engine, the server or the applications' databases |
 | **Operator** | A separate process without a public address. Asks the Console for work, does it, reports the result | The internal API, the engine, the administrator login of the shared PostgreSQL, the backup storage |
+| **Backup timer of the Console** | A scheduled task of the server itself, installed by the setup scripts. Backs up the Console ([backups PRD](prd/backups.md), B9) and leaves a small result file that the operator passes on | The Console's database, key ring and uploads, read only; its own storage credential. No network port and no caller: nothing can ask it for anything |
 | **Engine** | Komodo, a separate GPL-3.0 program, installed unmodified and called over its HTTP API | The container runtime |
 | **Reverse proxy** | The only public ports (80 and 443). Certificates | The Console's web and the applications' web containers |
 | **Shared PostgreSQL** | One database and one login per application | The applications and the operator |
