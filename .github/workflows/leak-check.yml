@@ -55,6 +55,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           printf '%s\n' "$DENYLIST" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/denylist"
+          if [ ! -s "$RUNNER_TEMP/denylist" ]; then
+            echo "::error::The secret HOSTING_DENYLIST holds only blank lines. The check fails closed."
+            exit 1
+          fi
           {
             printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY"
             git log --format=%B "$BASE_SHA..$HEAD_SHA"

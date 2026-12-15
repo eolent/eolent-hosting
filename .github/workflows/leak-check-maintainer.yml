@@ -45,6 +45,10 @@ jobs:
           [ "$(git rev-parse FETCH_HEAD)" = "$head" ] || { echo "::error::The pull request moved while it was scanned; run again."; exit 1; }
           git fetch -q --no-tags "$SERVER/$REPO" "$base"
           printf '%s\n' "$DENYLIST" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/denylist"
+          if [ ! -s "$RUNNER_TEMP/denylist" ]; then
+            echo "::error::The secret HOSTING_DENYLIST holds only blank lines. The check fails closed."
+            exit 1
+          fi
           {
             printf '%s\n%s\n' "$title" "$body"
             git log --format=%B "$base..$head"
