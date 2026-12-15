@@ -1,7 +1,46 @@
-# Dependency updates. The application's ecosystems (nuget, npm) are added with the code that needs them; add their files
-# to DEPENDABOT_PATHS in .github/workflows/dco.yml at the same time.
+# Dependency updates, grouped so that each ecosystem opens at most one minor/patch pull request a week; major versions
+# arrive one pull request each, and every update still passes CI.
+# Dependabot commits carry no sign-off; the DCO check exempts them. When you add an ecosystem or a directory here,
+# add its files to DEPENDABOT_PATHS in .github/workflows/dco.yml, or the DCO check refuses Dependabot's commits to them. Workflows that use actions and may be bumped by Dependabot must be listed there too (ci; dco.yml and the leak-check workflows have no `uses:` on purpose and are never exempt).
+# Eolent itself (Eolent.* and @eolent/*) is not updated here: its one version is in four places (EolentVersion in
+# Directory.Packages.props, the @eolent/* versions in web/package.json, .mcp.json and eolent.json) that move together in
+# one pull request, which Dependabot cannot make (it would open one per ecosystem and leave the other two files behind).
 version: 2
 updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    ignore:
+      - dependency-name: "Eolent.*"
+    groups:
+      nuget-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      nuget-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    ignore:
+      - dependency-name: "@eolent/*"
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

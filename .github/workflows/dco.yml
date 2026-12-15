@@ -46,7 +46,7 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           # Files a Dependabot update in this repository may change (ADR 0002 of the hub, eolent/eolent). The dco.yml and leak-check workflows are never exempt, so an exempt commit cannot change the checks that gate merges. Keep in step with .github/dependabot.yml.
-          DEPENDABOT_PATHS: '^\.github/workflows/ci\.ya?ml$'
+          DEPENDABOT_PATHS: '^(Directory\.Packages\.props|(src|tests)/.+/packages\.lock\.json|web/package(-lock)?\.json|\.github/workflows/ci\.ya?ml)$'
         run: |
           missing=0
           dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'

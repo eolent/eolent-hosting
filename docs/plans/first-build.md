@@ -1,0 +1,49 @@
+# Plan: the first build
+
+- **Status:** In progress
+- **Date:** 2026-12-15
+- **Goal:** a generated Eolent application is uploaded, built, migrated and started on one server, gets its address with a certificate, and can be rolled back.
+- **Builds on:** the [module map](../modules.md), the PRD and ERD of [`applications`](../prd/applications.md). `backups` and `health` follow in their own plans.
+
+## Steps
+
+One pull request each; the next starts when the one before is merged, except where "after" says otherwise.
+
+| Step | Content | Done when | After |
+|---|---|---|---|
+| **B1** | The Console generated from the Eolent template (single tenant, web project), with CI | it builds, migrates on PostgreSQL, answers ready, refuses a call without a token | — |
+| **B2** | **The trial** of the open questions in the module map, section 10, on a real engine. Findings are written into the module map; no product code | the three questions below have an answer | — |
+| **B3** | Application, settings, secrets, domains: rules, API, data (A1 to A4, A6, C1 to C5, N1, N2, X1, X2) | an application can be described completely; no secret comes back from any operation | B1 |
+| **B4** | Uploads: receiving, storing and checking an archive (U1 to U6) | every kind of bad archive is refused before anything is written outside its folder | B3 |
+| **B5** | The task queue and the internal API (T1 to T8), with releases and deployments as records (R1 to R4, D1, D2, D8 to D10) | two test operators never get the same task; a lost one is ended; a late result is refused | B3 |
+| **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | instructions become a Compose file; each field outside the allowlist is refused | B2, B5 |
+| **B7** | The engine adapter for Komodo, the application's database and login, and the server setup scripts | an application's containers start on a fresh Ubuntu server made by the scripts | B6 |
+| **B8** | The whole deployment: build, migrate, start, confirm, roll back; start, stop, remove; changed sign-in settings (C6, D3 to D7, A5) | the acceptance tests of the PRD pass with a recorded engine | B4, B7 |
+| **B9** | Addresses: checking a domain, routing, certificates, redirects (N3 to N6) | an own domain gets a certificate on a real server | B8 |
+| **B10** | Logs (L1, L2) and the notice of newer Eolent versions (V1) | a secret printed by an application does not reach the Console | B8 |
+| **B11** | The screens: applications, a deployment followed live, settings, domains | a person does everything above without the API | B8 |
+| **B12** | One end-to-end check in CI with a real engine: generate an application, upload, deploy, change, deploy, roll back | it runs every night | B9, B11 |
+
+The step "backup" of a deployment (D3) is skipped until the `backups` module exists. The Console says so on every deployment that applies a migration, and the first release waits for it.
+
+## The trial (B2)
+
+| Question | What is tried | If the answer is no |
+|---|---|---|
+| Can the engine build from a folder that holds an unpacked upload, with no Git repository, no secret, and a limit on time and memory? | A generated application, unpacked by hand, built by Komodo into tagged images | The operator starts the builder itself. It would then need access to the container runtime, so the module map's table of what each part can reach changes and is reviewed first |
+| Do the client's address and `https` arrive correctly through two proxies? | The application's web container behind the outer proxy; the application's audit log and links | The outer proxy routes `/api` straight to the host |
+| How does the operator know that a migration was applied? | The latest migration is read before and after the migration step, with additive, failing and empty migrations | The migration step reports it itself, which is a change in Eolent |
+
+The trial also measures memory and build time of one generated application, idle and building, because the limits of A6 and R1 are guesses.
+
+## Choices made here
+
+- **Two processes, one repository.** The Console is `src/EolentHosting.Host`, the operator will be `src/EolentHosting.Operator`. They share only a small project with the types of the internal API. An architecture test forbids the operator to reference a module, and the Console to reference the engine client.
+- **The name `EolentHosting`** is a working name in projects and namespaces. Renaming it before the first release is mechanical; after it, it is a breaking change.
+- **PostgreSQL only**, for the Console and for the applications.
+
+## Risks
+
+- **Komodo's behaviour differs from its documentation.** B2 comes early for that reason, and everything above the adapter runs against a recorded engine in tests.
+- **The renderer is the boundary to the server.** It gets its own review for security when B6 is ready, apart from the normal one.
+- **Unpacking archives** is a known source of holes. B4 treats an archive as hostile although the team is trusted.
