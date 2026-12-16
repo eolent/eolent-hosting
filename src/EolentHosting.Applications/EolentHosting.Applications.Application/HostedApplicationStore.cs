@@ -6,15 +6,15 @@ using EolentHosting.Applications.Domain;
 
 namespace EolentHosting.Applications.Application;
 
-/// <summary>The position after which the next page starts: the last item of the previous page.</summary>
+/// <summary>The position after which the next page of a list starts: the last item of the previous page.</summary>
 /// <param name="CreatedAt">When the last item was created.</param>
 /// <param name="Id">Its identifier, which breaks ties between items of the same instant.</param>
-public sealed record HostedApplicationPosition(DateTimeOffset CreatedAt, Guid Id);
+public sealed record ListPosition(DateTimeOffset CreatedAt, Guid Id);
 
 /// <summary>A page of a list, newest first.</summary>
 /// <param name="Items">The items of the page, at most the limit.</param>
 /// <param name="HasMore">Whether more items follow the last one.</param>
-public sealed record HostedApplicationPage(IReadOnlyList<HostedApplication> Items, bool HasMore);
+public sealed record ListPage<T>(IReadOnlyList<T> Items, bool HasMore);
 
 /// <summary>The applications as the use cases need them; the Infrastructure layer implements it.</summary>
 public interface IHostedApplicationStore
@@ -29,7 +29,7 @@ public interface IHostedApplicationStore
     Task<IReadOnlyList<HostedApplication>> SearchAsync(string text, int limit, CancellationToken cancellationToken);
 
     /// <summary>A page of the current tenant's rows, newest first, after <paramref name="after"/> when given.</summary>
-    Task<HostedApplicationPage> ListAsync(int limit, HostedApplicationPosition? after, CancellationToken cancellationToken);
+    Task<ListPage<HostedApplication>> ListAsync(int limit, ListPosition? after, CancellationToken cancellationToken);
 
     /// <summary>How many rows the current tenant has.</summary>
     Task<int> CountAsync(CancellationToken cancellationToken);

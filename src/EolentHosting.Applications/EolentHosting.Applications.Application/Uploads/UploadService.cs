@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,6 +38,9 @@ public interface IUploadFiles
 
     /// <summary>Deletes the file of an upload; without one it does nothing.</summary>
     void Delete(Guid uploadId);
+
+    /// <summary>The uploads that have a file older than this.</summary>
+    IReadOnlyList<Guid> OlderThan(DateTimeOffset before);
 }
 
 /// <summary>The rows of the uploads.</summary>
@@ -157,7 +161,7 @@ public sealed class UploadService(ISourceUploadStore uploads, IUploadFiles files
         }
     }
 
-    // A commit can fail after the database has done it (the connection broke before the answer). So the file goes only when the database says that there is no row; when it cannot say, the file stays and step B5 clears it.
+    // A commit can fail after the database has done it (the connection broke before the answer). So the file goes only when the database says that there is no row; when it cannot say, the file stays and the daily clean-up deletes it.
     private async Task DeleteUnlessSavedAsync(SourceUpload upload)
     {
         try

@@ -4,10 +4,12 @@ using System.Linq;
 using System.Text.Json;
 using Eolent.Audit.Api;
 using Eolent.Identity.Api;
+using Eolent.Jobs.Api;
 using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Data;
 using Eolent.Kernel.Data.PostgreSql;
+using Eolent.Kernel.Jobs;
 using Eolent.Kernel.Modules;
 using Eolent.Localization.Api;
 using Eolent.Settings.Api;
@@ -53,6 +55,8 @@ builder.Services.AddEolent(modules =>
     modules.AddModule(new LocalizationModule());
     // The values of the settings that modules declare, in the database (/api/v1/settings); a secret setting is encrypted with the key ring below.
     modules.AddModule(new SettingsModule());
+    // The background jobs of the modules and their runs (/api/v1/jobs).
+    modules.AddModule(new JobsModule());
 
     modules.AddModule(new ApplicationsModule());
     // Your modules go here, one line each: modules.AddModule(new BillingModule());
@@ -62,6 +66,12 @@ builder.Services.AddEolentTenancy(builder.Configuration.GetSection("Eolent:Tenan
 builder.Services.AddEolentAuthorization();
 builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
 builder.Services.AddEolentSettings();
+// The scheduler. A run is kept for a week: one job runs every minute.
+builder.Services.AddEolentJobs(options =>
+{
+    options.RunRetention = TimeSpan.FromDays(7);
+    builder.Configuration.GetSection("Jobs").Bind(options);
+});
 builder.Services.AddEolentListQueries();
 // The Data Protection key ring that encrypts secrets and list cursors: Eolent:DataProtection:KeysPath keeps it on a volume (deploy/compose.yaml), and backup.sh copies it at each backup into a folder of its own.
 // A Production host that stores secrets refuses to start without it.
@@ -94,6 +104,7 @@ app.MapEolentIdentity();
 app.MapEolentLocalization();
 app.MapEolentAudit();
 app.MapEolentSettings();
+app.MapEolentJobs();
 
 app.MapEolentApplications();
 // Your modules' operations go here, one line each: app.MapEolentBilling();

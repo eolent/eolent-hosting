@@ -2,5 +2,6 @@
 // The properties a list operation can be filtered by (x-eolent-filterable), by path.
 export interface FilterableProperties {
   "/api/v1/audit-logs": "occurredAt" | "actor.id" | "actor.type" | "onBehalfOf.id" | "kind" | "outcome" | "operation" | "resource.type" | "resource.id" | "traceId";
+  "/api/v1/job-runs": "job" | "status" | "scheduledAt";
   "/api/v1/users": "status";
 }

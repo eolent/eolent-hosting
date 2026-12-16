@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+
+namespace EolentHosting.Applications.Contracts;
+
+// What the operator and the Console say to each other over the internal API (PRD, T4 to T7; modules, section 4). Instructions are closed sets of named fields: never a path, a command or Compose text.
+// No record here prints a secret: those that hold one have a ToString of their own.
+
+/// <summary>The operator asks for work.</summary>
+/// <param name="Server">The server it works on.</param>
+public sealed record ClaimRequest(string? Server);
+
+/// <summary>The work it gets.</summary>
+/// <param name="TaskId">The task.</param>
+/// <param name="ClaimToken">To be sent with every heartbeat and with the result.</param>
+/// <param name="Kind">What to do; one of <see cref="TaskKinds"/> or a kind of another module.</param>
+/// <param name="ApplicationId">The application.</param>
+/// <param name="Instructions">How, in the form of the kind.</param>
+public sealed record ClaimedTask(Guid TaskId, Guid ClaimToken, string Kind, Guid ApplicationId, object Instructions)
+{
+    /// <summary>Does not print the instructions.</summary>
+    public override string ToString() => $"ClaimedTask {{ TaskId = {TaskId}, Kind = {Kind} }}";
+}
+
+/// <summary>The operator is still at it.</summary>
+/// <param name="ClaimToken">From the claim.</param>
+/// <param name="Step">The step it is at, if the kind has steps.</param>
+public sealed record TaskHeartbeat(Guid ClaimToken, string? Step = null);
+
+/// <summary>The answer to a heartbeat.</summary>
+/// <param name="CancelRequested">Stop, and report the outcome <c>Cancelled</c>.</param>
+public sealed record TaskHeartbeatAnswer(bool CancelRequested);
+
+/// <summary>How the work ended.</summary>
+/// <param name="ClaimToken">From the claim.</param>
+/// <param name="Outcome"><c>Succeeded</c>, <c>Failed</c> or, when the Console asked for it, <c>Cancelled</c>.</param>
+/// <param name="FailureCode">A stable code in three parts, required when it failed.</param>
+/// <param name="LogTail">The end of the log, every secret already replaced by its name.</param>
+/// <param name="Result">What the kind reports: <see cref="BuildResult"/>, <see cref="DeployResult"/> or nothing.</param>
+public sealed record TaskReport(Guid ClaimToken, string? Outcome, string? FailureCode = null, string? LogTail = null, JsonElement? Result = null)
+{
+    /// <summary>Does not print the log.</summary>
+    public override string ToString() => $"TaskReport {{ Outcome = {Outcome}, FailureCode = {FailureCode} }}";
+}
+
+/// <summary>The kinds of tasks of this module.</summary>
+public static class TaskKinds
+{
+    /// <summary>Make the images of a release: <see cref="BuildInstructions"/>, <see cref="BuildResult"/>.</summary>
+    public const string Build = "release.build";
+
+    /// <summary>Migrate, start and confirm a release: <see cref="DeployInstructions"/>, <see cref="DeployResult"/>.</summary>
+    public const string Deploy = "deployment.run";
+
+    /// <summary>Start what was stopped: <see cref="ApplicationInstructions"/>.</summary>
+    public const string Start = "application.start";
+
+    /// <summary>Stop and keep everything: <see cref="ApplicationInstructions"/>.</summary>
+    public const string Stop = "application.stop";
+
+    /// <summary>Delete the images that no kept release needs: <see cref="PruneInstructions"/>.</summary>
+    public const string Prune = "releases.prune";
+}
+
+/// <summary>The values that are built into the web project (C6). None is a secret.</summary>
+/// <param name="Authority">The issuer of the identity provider.</param>
+/// <param name="ClientId">The client of the web project.</param>
+/// <param name="Scope">Its scopes.</param>
+public sealed record WebSettings(string? Authority, string? ClientId, string? Scope);
+
+/// <summary>How to build a release (R1).</summary>
+/// <param name="Application">The short name.</param>
+/// <param name="Release">The number of the release.</param>
+/// <param name="UploadId">The source.</param>
+/// <param name="Sha256">Its checksum.</param>
+/// <param name="Web">What is built into the web project; null when there is none.</param>
+public sealed record BuildInstructions(string Application, int Release, Guid UploadId, string Sha256, WebSettings? Web);
+
+/// <summary>What was built.</summary>
+/// <param name="HostImageDigest"><c>sha256:</c> and 64 hexadecimal digits.</param>
+/// <param name="WebImageDigest">The same for the web project, when there is one.</param>
+public sealed record BuildResult(string? HostImageDigest, string? WebImageDigest = null);
+
+/// <summary>How to run a release. The only instructions that hold secrets.</summary>
+/// <param name="Application">The short name.</param>
+/// <param name="Release">The number of the release.</param>
+/// <param name="PreviousRelease">The number of the one that runs now; null at first.</param>
+/// <param name="HostImageDigest">The image of the host, as built.</param>
+/// <param name="WebImageDigest">The image of the web project; null without one.</param>
+/// <param name="TenancyMode">The tenancy mode.</param>
+/// <param name="SignInMode">The sign-in mode.</param>
+/// <param name="MemoryMegabytes">The memory limit of the host.</param>
+/// <param name="Settings">The settings by name.</param>
+/// <param name="Secrets">The secrets by name.</param>
+public sealed record DeployInstructions(
+    string Application,
+    int Release,
+    int? PreviousRelease,
+    string HostImageDigest,
+    string? WebImageDigest,
+    string TenancyMode,
+    string SignInMode,
+    int MemoryMegabytes,
+    IReadOnlyDictionary<string, string> Settings,
+    IReadOnlyDictionary<string, string> Secrets)
+{
+    /// <summary>Does not print the values.</summary>
+    public override string ToString() => $"DeployInstructions {{ Application = {Application}, Release = {Release} }}";
+}
+
+/// <summary>What a deployment did. Reported when it succeeded and, as far as known, when it failed.</summary>
+/// <param name="MigrationsApplied">Whether the database was changed (D5).</param>
+/// <param name="LatestMigration">The latest migration in the database afterwards (R3).</param>
+/// <param name="RestoredPrevious">Whether the release before it was started again (D5).</param>
+/// <param name="InterruptionMilliseconds">How long the application did not answer (D6).</param>
+public sealed record DeployResult(bool? MigrationsApplied = null, string? LatestMigration = null, bool RestoredPrevious = false, int? InterruptionMilliseconds = null);
+
+/// <summary>Which application, and which release of it, to start or stop (A4).</summary>
+/// <param name="Application">The short name.</param>
+/// <param name="Release">The number of the release that was deployed last.</param>
+public sealed record ApplicationInstructions(string Application, int Release);
+
+/// <summary>Which images to keep (R4). Every other image of the application goes, so a run that failed is made good by the next one.</summary>
+/// <param name="Application">The short name.</param>
+/// <param name="KeepReleases">The numbers of the releases whose images stay.</param>
+public sealed record PruneInstructions(string Application, IReadOnlyList<int> KeepReleases);

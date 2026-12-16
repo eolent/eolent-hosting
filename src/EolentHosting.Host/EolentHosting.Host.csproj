@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Eolent.Audit" />
     <PackageReference Include="Eolent.Identity" />
+    <PackageReference Include="Eolent.Jobs" />
     <PackageReference Include="Eolent.Kernel.AspNetCore" />
     <PackageReference Include="Eolent.Kernel.Data" />
     <PackageReference Include="Eolent.Kernel.Data.PostgreSql" />

@@ -92,7 +92,7 @@ public sealed class ApplicationsModel : IModuleModel
         });
     }
 
-    private static string In(string column, string[] values) => $"\"{column}\" IN ({string.Join(", ", values.Select(static v => $"'{v}'"))})";
+    internal static string In(string column, string[] values) => $"\"{column}\" IN ({string.Join(", ", values.Select(static v => $"'{v}'"))})";
 }
 
 /// <summary>Reads and adds rows through the application's context: the tenant filter of the data layer decides what exists.</summary>
@@ -126,19 +126,8 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
     }
 
     /// <inheritdoc />
-    public async Task<HostedApplicationPage> ListAsync(int limit, HostedApplicationPosition? after, CancellationToken cancellationToken)
-    {
-        // Keyset paging: stable under inserts, no offset to skip. The id breaks ties between items of the same instant.
-        var items = context.Set<HostedApplication>().AsNoTracking();
-        if (after is not null)
-        {
-            var (at, id) = (after.CreatedAt, after.Id);
-            items = items.Where(e => e.CreatedAt < at || (e.CreatedAt == at && e.Id.CompareTo(id) < 0));
-        }
-
-        var rows = await items.OrderByDescending(static e => e.CreatedAt).ThenByDescending(static e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new HostedApplicationPage([.. rows.Take(limit)], rows.Count > limit);
-    }
+    public Task<ListPage<HostedApplication>> ListAsync(int limit, ListPosition? after, CancellationToken cancellationToken)
+        => context.Set<HostedApplication>().PageAsync(static e => new ListPosition(e.CreatedAt, e.Id), limit, after, cancellationToken);
 
     /// <inheritdoc />
     public Task<int> CountAsync(CancellationToken cancellationToken) => context.Set<HostedApplication>().CountAsync(cancellationToken);

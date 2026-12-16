@@ -50,6 +50,9 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     /// <summary>When the operator reported it.</summary>
     public DateTimeOffset? ObservedAt { get; private set; }
 
+    /// <summary>The release that runs, or ran last; null before the first successful deployment.</summary>
+    public Guid? CurrentReleaseId { get; private set; }
+
     /// <summary>When a setting or secret last changed (C5). Every such change writes it, so two changes at once cannot both be saved: the version of this row is what keeps a name from being a setting and a secret.</summary>
     public DateTimeOffset? SettingsChangedAt { get; private set; }
 
@@ -90,6 +93,27 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
         TenancyMode = tenancyMode;
         SignInMode = signInMode;
     }
+
+    /// <summary>People want it to run or to stand still (A3, A4).</summary>
+    public void Want(string state, DateTimeOffset now)
+    {
+        WantedState = state;
+        UpdatedAt = now;
+    }
+
+    /// <summary>A deployment succeeded (C5).</summary>
+    /// <param name="releaseId">What runs now.</param>
+    /// <param name="valuesReadAt">When the settings and secrets it runs with were read.</param>
+    /// <param name="now">The time.</param>
+    public void MarkDeployed(Guid releaseId, DateTimeOffset valuesReadAt, DateTimeOffset now)
+    {
+        CurrentReleaseId = releaseId;
+        SettingsDeployedAt = valuesReadAt;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Its settings and secrets are being read for a deployment. Writing the row makes that and a change of a value exclude each other, so no change is taken for deployed that was not.</summary>
+    public void MarkValuesRead(DateTimeOffset now) => UpdatedAt = now;
 
     /// <summary>A setting or secret was set, changed or cleared.</summary>
     public void MarkSettingsChanged(DateTimeOffset now)

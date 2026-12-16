@@ -52,6 +52,8 @@ services:
       Eolent__DataProtection__KeysPath: /keys
       # The source archives that people upload (docs/prd/applications.md, U1). They are not in the database and not in the dumps of backup.sh.
       Applications__UploadsPath: /uploads
+      # What the operator proves itself with (docs/prd/applications.md, T7). Empty: its internal API does not exist.
+      Applications__OperatorCredential: ${OPERATOR_CREDENTIAL:-}
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:?set AUTHENTICATION_AUTHORITY in .env}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:?set AUTHENTICATION_AUDIENCE in .env}
       # The first administrator of the application, required: the only way into a new single deployment. Invited at each start only while nobody has that address, so it can stay set; later ones are invited by an administrator.

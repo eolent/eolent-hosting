@@ -1,8 +1,11 @@
 using System;
 using Eolent.Kernel.Data;
+using Eolent.Kernel.Jobs;
 using Eolent.Kernel.Modules;
 using Eolent.Kernel.Settings;
 using EolentHosting.Applications.Application;
+using EolentHosting.Applications.Application.Deployments;
+using EolentHosting.Applications.Application.Tasks;
 using EolentHosting.Applications.Application.Uploads;
 using EolentHosting.Applications.Contracts;
 using EolentHosting.Applications.Infrastructure;
@@ -32,6 +35,28 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddSingleton<IUploadFiles, FolderUploadFiles>();
         services.TryAddScoped<ISourceUploadStore, EfSourceUploadStore>();
         services.TryAddScoped<UploadService>();
+
+        // Releases, deployments and the queue of the operator.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, DeploymentModel>());
+        services.TryAddScoped<IDeploymentStore, EfDeploymentStore>();
+        services.TryAddScoped<IOperatorTaskStore, EfOperatorTaskStore>();
+        services.TryAddScoped<SecretText>();
+        services.TryAddScoped<OperatorTaskService>();
+        services.TryAddScoped<IOperatorTasks>(static provider => provider.GetRequiredService<OperatorTaskService>());
+        services.TryAddScoped<DeploymentService>();
+        services.TryAddScoped<RetentionService>();
+        services.TryAddEnumerable([
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, DeployHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, StartHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, StopHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, PruneHandler>(),
+        ]);
+        services.TryAddSingleton<WatchStart>();
+        services.TryAddSingleton<IOperatorDispatcher, OperatorDispatcher>();
+        services.TryAddSingleton<ICleanUp, CleanUp>();
+        services.AddEolentJob<EndLostTasksJob>(EndLostTasksJob.Name);
+        services.AddEolentJob<PruneReleasesJob>(PruneReleasesJob.Name);
 
         // The values of the secrets are protected per row; the host needs AddEolentDataProtection (hub ADR 0026).
         services.AddEolentSecretColumn(ApplicationSecrets.Value);

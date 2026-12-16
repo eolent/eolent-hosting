@@ -43,12 +43,7 @@ public static class HostedApplicationEndpoints
 
     private const string CursorPurpose = "applications-applications";
 
-    private static readonly ListQuerySpec Spec = new()
-    {
-        Sortable = ["createdAt"],
-        DefaultSort = new ListSort("createdAt", Descending: true),
-        Searchable = true,
-    };
+    private static readonly ListQuerySpec Spec = Lists.NewestFirst(searchable: true);
 
     /// <summary>Maps the operations.</summary>
     public static IEndpointRouteBuilder MapHostedApplicationOperations(this IEndpointRouteBuilder endpoints)
@@ -81,7 +76,10 @@ public static class HostedApplicationEndpoints
         return endpoints;
     }
 
-    private static HostedApplicationResponse Show(HostedApplication entity, string? rootDomain) => new(
+    /// <summary>The address under the root domain (N1).</summary>
+    internal static string? Address(HostedApplication entity, string? rootDomain) => rootDomain is null ? null : $"https://{entity.Slug}.{rootDomain}";
+
+    internal static HostedApplicationResponse Show(HostedApplication entity, string? rootDomain) => new(
         entity.Id,
         entity.Name,
         entity.Slug,
@@ -92,7 +90,7 @@ public static class HostedApplicationEndpoints
         entity.ObservedState,
         entity.ObservedAt,
         entity.HasUndeployedChanges,
-        rootDomain is null ? null : $"https://{entity.Slug}.{rootDomain}",
+        Address(entity, rootDomain),
         entity.Version,
         entity.CreatedAt,
         entity.UpdatedAt);
@@ -150,12 +148,7 @@ public static class HostedApplicationEndpoints
     private static async Task<IResult> ListAsync(HttpContext context, HostedApplicationService service, InstallationSettings settings, ListCursorCodec codec)
     {
         var request = ListQueryParser.Parse(context.Request, Spec);
-        var sort = request.Sort[0];
-        if (request.Sort.Count > 1 || sort.Property != "createdAt" || !sort.Descending)
-        {
-            throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
-        }
-
+        Lists.CheckSort(request);
         var root = await settings.RootDomainAsync(context.RequestAborted).ConfigureAwait(false);
         if (request.Search is { } text)
         {
@@ -169,30 +162,43 @@ public static class HostedApplicationEndpoints
             return Results.Json(new HostedApplicationListResponse([.. found.Select(e => Show(e, root))], null));
         }
 
-        HostedApplicationPosition? after = null;
-        if (request.Cursor is not null)
-        {
-            var position = codec.Decode(CursorPurpose, request, request.Cursor);
-            if (position is null || position.Count != 2 || !Guid.TryParse(position[1], out var id)
-                || !DateTimeOffset.TryParse(position[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var created))
-            {
-                throw new EolentValidationException([ValidationItem.InvalidParameter("cursor")]);
-            }
-
-            after = new HostedApplicationPosition(created, id);
-        }
-
+        var after = Lists.After(codec, CursorPurpose, request);
         int? total = request.IncludeTotal ? await service.CountAsync(context.RequestAborted).ConfigureAwait(false) : null;
         var page = await service.ListAsync(request.Limit, after, context.RequestAborted).ConfigureAwait(false);
-        string? next = null;
-        if (page.HasMore)
-        {
-            var last = page.Items[^1];
-            next = codec.Encode(CursorPurpose, request, [last.CreatedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), last.Id.ToString()]);
-        }
-
+        var next = page.HasMore ? Lists.Next(codec, CursorPurpose, request, page.Items[^1].CreatedAt, page.Items[^1].Id) : null;
         return Results.Json(new HostedApplicationListResponse([.. page.Items.Select(e => Show(e, root))], next, total));
     }
+}
+
+/// <summary>Lists of this module are newest first and nothing else; the cursor is the last item.</summary>
+internal static class Lists
+{
+    public static ListQuerySpec NewestFirst(bool searchable = false) => new() { Sortable = ["createdAt"], DefaultSort = new ListSort("createdAt", Descending: true), Searchable = searchable };
+
+    public static void CheckSort(ListRequest request)
+    {
+        if (request.Sort.Count > 1 || request.Sort[0] is not { Property: "createdAt", Descending: true })
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("sort")]);
+        }
+    }
+
+    public static ListPosition? After(ListCursorCodec codec, string purpose, ListRequest request)
+    {
+        if (request.Cursor is null)
+        {
+            return null;
+        }
+
+        var position = codec.Decode(purpose, request, request.Cursor);
+        return position is { Count: 2 } && Guid.TryParse(position[1], out var id)
+            && DateTimeOffset.TryParse(position[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var created)
+            ? new ListPosition(created, id)
+            : throw new EolentValidationException([ValidationItem.InvalidParameter("cursor")]);
+    }
+
+    public static string Next(ListCursorCodec codec, string purpose, ListRequest request, DateTimeOffset created, Guid id)
+        => codec.Encode(purpose, request, [created.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), id.ToString()]);
 }
 
 /// <summary>Reading a request.</summary>

@@ -25,6 +25,11 @@
       "parent": "Applications.Applications"
     },
     {
+      "name": "Applications.Applications.Operate",
+      "displayName": "Start and stop applications",
+      "parent": "Applications.Applications"
+    },
+    {
       "name": "Applications.Settings",
       "displayName": "Settings of applications"
     },
@@ -48,7 +53,7 @@
     },
     {
       "name": "Applications.Deployments.Create",
-      "displayName": "Upload and deploy",
+      "displayName": "Upload, deploy and cancel a deployment",
       "parent": "Applications.Deployments"
     }
   ],
@@ -80,6 +85,21 @@
       "name": "SourceUpload",
       "tenancy": "tenantScoped",
       "auditing": true
+    },
+    {
+      "name": "Release",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "Deployment",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "OperatorTask",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "operations": [
@@ -120,6 +140,24 @@
       "entity": "HostedApplication"
     },
     {
+      "operationId": "applicationsApplicationsStart",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/actions/start",
+      "description": "Start an application that was stopped, with the release that was deployed last. Nothing is built or migrated. The list of its tasks shows how it ended.",
+      "permission": "Applications.Applications.Operate",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsApplicationsStop",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/actions/stop",
+      "description": "Stop an application. Everything is kept. The list of its tasks shows how it ended.",
+      "permission": "Applications.Applications.Operate",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
       "operationId": "applicationsConfigurationGet",
       "method": "GET",
       "path": "/api/v1/applications/{applicationId}/configuration",
@@ -127,6 +165,42 @@
       "permission": "Applications.Applications.Read",
       "tenancy": "tenantScoped",
       "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsDeploymentsList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/deployments",
+      "description": "The deployments of an application, newest first, without their logs.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Deployment"
+    },
+    {
+      "operationId": "applicationsDeploymentsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/deployments",
+      "description": "Deploy an upload, which is built into a new release first, or a release that is built. It waits for what is under way for this application and replaces a deployment that still waits. Read it again until finishedAt is set.",
+      "permission": "Applications.Deployments.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Deployment"
+    },
+    {
+      "operationId": "applicationsDeploymentsGet",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/deployments/{deploymentId}",
+      "description": "One deployment with its step, its outcome and the end of its log. Ask at most once a second while it runs.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Deployment"
+    },
+    {
+      "operationId": "applicationsDeploymentsCancel",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/deployments/{deploymentId}/actions/cancel",
+      "description": "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.",
+      "permission": "Applications.Deployments.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Deployment"
     },
     {
       "operationId": "applicationsDomainsList",
@@ -154,6 +228,24 @@
       "permission": "Applications.Domains.Manage",
       "tenancy": "tenantScoped",
       "entity": "ApplicationDomain"
+    },
+    {
+      "operationId": "applicationsReleasesList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/releases",
+      "description": "The releases of an application, newest first, without their build logs.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Release"
+    },
+    {
+      "operationId": "applicationsReleasesGet",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/releases/{releaseId}",
+      "description": "One release with the end of its build log.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Release"
     },
     {
       "operationId": "applicationsSecretsList",
@@ -228,6 +320,15 @@
       "entity": "ApplicationSetting"
     },
     {
+      "operationId": "applicationsTasksList",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/tasks",
+      "description": "What was and is to be done on the server for an application, newest first, for 30 days. Here is how a start or a stop ended.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "OperatorTask"
+    },
+    {
       "operationId": "applicationsUploadsCreate",
       "method": "POST",
       "path": "/api/v1/applications/{applicationId}/uploads",
@@ -275,6 +376,14 @@
       "valueType": "integer",
       "default": 1024,
       "scope": "tenant"
+    },
+    {
+      "name": "Applications.KeptReleases",
+      "displayName": "Built releases kept per application",
+      "description": "Beside the running release and the one before it. The images of older ones are deleted, and they cannot be deployed again.",
+      "valueType": "integer",
+      "default": 5,
+      "scope": "tenant"
     }
   ],
   "events": [
@@ -283,6 +392,80 @@
       "direction": "publishes",
       "entity": "HostedApplication",
       "description": "An application was created. The data holds its id and short name."
+    },
+    {
+      "name": "applications.application.started",
+      "direction": "publishes",
+      "entity": "HostedApplication",
+      "description": "A stopped application was started. The data holds its id and short name."
+    },
+    {
+      "name": "applications.application.stopped",
+      "direction": "publishes",
+      "entity": "HostedApplication",
+      "description": "An application was stopped. The data holds its id and short name."
+    },
+    {
+      "name": "applications.release.built",
+      "direction": "publishes",
+      "entity": "Release",
+      "description": "The images of a release are built. The data holds the ids, the short name, the number and the state."
+    },
+    {
+      "name": "applications.release.failed",
+      "direction": "publishes",
+      "entity": "Release",
+      "description": "A build failed. The data holds the ids, the short name, the number, the state and the failure code."
+    },
+    {
+      "name": "applications.deployment.started",
+      "direction": "publishes",
+      "entity": "Deployment",
+      "description": "A deployment began. The data holds the ids, the short name, the number of the release and the state."
+    },
+    {
+      "name": "applications.deployment.succeeded",
+      "direction": "publishes",
+      "entity": "Deployment",
+      "description": "The release runs. The data holds the ids, the short name, the number of the release and the state."
+    },
+    {
+      "name": "applications.deployment.failed",
+      "direction": "publishes",
+      "entity": "Deployment",
+      "description": "A deployment failed, or, with the state Lost, its outcome is not known. The data holds the ids, the short name, the number of the release, the state and the failure code."
+    }
+  ],
+  "jobs": [
+    {
+      "name": "Applications.Tasks.EndLost",
+      "displayName": "End the operator's tasks that went silent",
+      "schedule": {
+        "cron": "* * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT1M",
+      "retry": {
+        "maxAttempts": 1,
+        "backoff": "PT1S"
+      },
+      "missedRuns": "skip"
+    },
+    {
+      "name": "Applications.Releases.Prune",
+      "displayName": "Give up old releases, unused uploads and old history",
+      "schedule": {
+        "cron": "20 3 * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT30M",
+      "retry": {
+        "maxAttempts": 3,
+        "backoff": "PT5M"
+      },
+      "missedRuns": "runOnce"
     }
   ],
   "errors": [
@@ -461,6 +644,61 @@
       "code": "Applications.Uploads.StorageFull",
       "status": 503,
       "description": "The disk of the server is nearly full."
+    },
+    {
+      "code": "Applications.Applications.NothingDeployed",
+      "status": 409,
+      "description": "The application was never deployed, so there is nothing to start or stop."
+    },
+    {
+      "code": "Applications.Deployments.SettingsMissing",
+      "status": 409,
+      "description": "Settings that every such application needs are missing.",
+      "arguments": [
+        "names"
+      ]
+    },
+    {
+      "code": "Applications.Deployments.ReleaseNotBuilt",
+      "status": 409,
+      "description": "The release is not built, or its images were deleted.",
+      "arguments": [
+        "release",
+        "state"
+      ]
+    },
+    {
+      "code": "Applications.Deployments.SourceGone",
+      "status": 409,
+      "description": "The source has to be built and its file was deleted."
+    },
+    {
+      "code": "Applications.Deployments.NotCancellable",
+      "status": 409,
+      "description": "The deployment has ended, or is past its build."
+    },
+    {
+      "code": "Applications.Deployments.WebSettingsChanged",
+      "status": 409,
+      "description": "A setting that is built into the web project changed between the build and the deployment."
+    },
+    {
+      "code": "Applications.Deployments.SecretUnreadable",
+      "status": 409,
+      "description": "A secret cannot be decrypted with the keys of this installation.",
+      "arguments": [
+        "name"
+      ]
+    },
+    {
+      "code": "Applications.Tasks.Ended",
+      "status": 409,
+      "description": "The task has ended, or another claim holds it. The operator's report is not accepted."
+    },
+    {
+      "code": "Applications.Tasks.RequiredFailed",
+      "status": 409,
+      "description": "What the work needs first did not succeed."
     }
   ],
   "localization": {
