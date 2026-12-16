@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json.Serialization;
 using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Manifests;
@@ -23,7 +22,8 @@ public sealed record SourceUploadResponse(
     bool HasWeb,
     IReadOnlyList<string> UnusedFiles,
     DateTimeOffset CreatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletedAt);
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? DeletedAt);
 
 /// <summary>Receiving the source of an application.</summary>
 public static class UploadEndpoints
@@ -72,5 +72,5 @@ public static class UploadEndpoints
         return endpoints;
     }
 
-    private static SourceUploadResponse Show(SourceUpload u) => new(u.Id, u.Sha256, u.Bytes, u.EolentVersion, u.HasWeb, u.UnusedFiles, u.CreatedAt, u.DeletedAt);
+    private static SourceUploadResponse Show(SourceUpload u) => new(u.Id, u.Sha256, u.Bytes, u.EolentVersion, u.HasWeb, u.UnusedFiles, u.CreatedAt, u.DeletedAt ?? u.CreatedAt, u.DeletedAt);
 }

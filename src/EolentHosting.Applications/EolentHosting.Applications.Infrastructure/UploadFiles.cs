@@ -55,7 +55,7 @@ public sealed class FolderUploadFiles(IConfiguration configuration) : IUploadFil
                     if (bytes - checkedAt >= CheckEvery)
                     {
                         checkedAt = bytes;
-                        if (new DriveInfo(Root).AvailableFreeSpace < KeptFreeBytes)
+                        if (new DriveInfo(Root).AvailableFreeSpace < KeptFreeBytes + CheckEvery)
                         {
                             throw EolentException.Of(UploadErrors.StorageFull, 503);
                         }

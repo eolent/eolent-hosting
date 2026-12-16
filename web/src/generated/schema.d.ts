@@ -1873,6 +1873,8 @@ export interface operations {
                         /** Format: date-time */
                         createdAt: string;
                         /** Format: date-time */
+                        updatedAt: string;
+                        /** Format: date-time */
                         deletedAt: string | null;
                     };
                 };
@@ -1893,6 +1895,8 @@ export interface operations {
                         unusedFiles: string[];
                         /** Format: date-time */
                         createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
                         /** Format: date-time */
                         deletedAt: string | null;
                     };
@@ -1964,6 +1968,8 @@ export interface operations {
                         unusedFiles: string[];
                         /** Format: date-time */
                         createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
                         /** Format: date-time */
                         deletedAt: string | null;
                     };

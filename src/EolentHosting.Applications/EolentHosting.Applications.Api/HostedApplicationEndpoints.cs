@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace EolentHosting.Applications.Api;
 
-/// <summary>An application as the API shows it. <c>address</c> is the one under the root domain (N1), absent when the installation has none.</summary>
+/// <summary>An application as the API shows it. <c>address</c> is the one under the root domain (N1), null when the installation has none.</summary>
 public sealed record HostedApplicationResponse(
     Guid Id,
     string Name,
@@ -26,9 +26,9 @@ public sealed record HostedApplicationResponse(
     int MemoryMegabytes,
     string WantedState,
     string ObservedState,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ObservedAt,
+    DateTimeOffset? ObservedAt,
     bool HasUndeployedChanges,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Address,
+    string? Address,
     string Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);

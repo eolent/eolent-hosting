@@ -87,6 +87,7 @@ public sealed class UploadsApiTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, status);
         Assert.Equal((Convert.ToHexStringLower(SHA256.HashData(archive)), archive.Length), (body.GetProperty("sha256").GetString(), body.GetProperty("bytes").GetInt32()));
         Assert.Equal("Dockerfile", Assert.Single(body.GetProperty("unusedFiles").EnumerateArray()).GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("deletedAt").ValueKind);
         var id = body.GetProperty("id").GetGuid();
         Assert.Equal([Path.Combine(_host.Uploads, id.ToString("N") + ".tar.gz")], Files());
         Assert.Equal(archive, await File.ReadAllBytesAsync(Files()[0]));
