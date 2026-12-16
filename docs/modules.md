@@ -86,10 +86,10 @@ The exact rules are in the [applications PRD](prd/applications.md), T1 to T8.
 |---|---|
 | Internet to server | The proxy's two ports are the only published ones. The internal API and the engine are not routed. Access by SSH is the server owner's |
 | Console to server | Section 4 |
-| Application to server | No privileged container, host path, engine socket or host network; memory and process limits; a non-root user where the image has one |
+| Application to server | No privileged container, host path, engine socket or host network; a non-root user; a read-only file system; limits on memory, processor, processes, temporary files and logs (applications PRD, A7). .NET itself limits nothing |
 | Application to application | A network per application; its own database and login; no shared volumes |
 | Application to operator, engine, metadata service | Firewall rules of the setup scripts; only the shared PostgreSQL is reachable inside |
-| Building an upload | Runs the team's own code with network access to fetch packages, with limits on memory and time, and without any secret. The limit on memory needs a builder of its own, and a firewall rule must keep a build from the engine's API, which is not yet tested on a server ([trial](plans/trial-of-the-engine.md)). Because the builder is privileged, code that breaks out of a build step could reach the whole server. **It is not a sandbox for code from strangers** |
+| Building an upload | With the system's own Dockerfiles and package sources (applications PRD, U7). Still runs the team's own code with network access to fetch packages, with limits on memory and time, and without any secret. The limit on memory needs a builder of its own, and a firewall rule must keep a build from the engine's API, which is not yet tested on a server ([trial](plans/trial-of-the-engine.md)). Because the builder is privileged, code that breaks out of a build step could reach the whole server. **It is not a sandbox for code from strangers** |
 | Secrets | Stored with Eolent's secret protector, one purpose per record ([ADR 0026](https://github.com/eolent/eolent/blob/main/docs/adr/0026-secrets-that-belong-to-a-record.md)); never returned by an API, logged or put in an event |
 
 ## 6. Roles

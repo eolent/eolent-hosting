@@ -19,6 +19,7 @@ public static class ApplicationsEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapHostedApplicationOperations();
         endpoints.MapApplicationPartOperations();
+        endpoints.MapUploadOperations();
         return endpoints;
     }
 }

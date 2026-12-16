@@ -48,7 +48,7 @@ Measured on a fast laptop; a small server will be slower.
 
 1. Applications PRD: D5 asks `/health/ready`; the open question about migrations is closed.
 2. Module map: questions 1 and 2 are closed; the boundary of a build gets its own builder and the firewall rule.
-3. **Eolent needs a small change:** the generated `web/Caddyfile` has no setting for trusted proxies. Nothing in Eolent reads the client's address or the scheme today, so this does not block the first build. Applications generated before the change keep their own file.
+3. **Eolent needs a small change:** the generated `web/Caddyfile` has no setting for trusted proxies. Nothing in Eolent reads the client's address or the scheme today, so this does not block the first build. Applications generated before the change keep their own file. *Later decision: the system uses its own `Caddyfile` for every application (applications PRD, U7), so nothing waits for this change.*
 4. The renderer's networks: the proxy and the shared PostgreSQL join **each application's own network**. One common network, as in this trial, would let applications reach each other.
 
 ## Still to try on an Ubuntu server

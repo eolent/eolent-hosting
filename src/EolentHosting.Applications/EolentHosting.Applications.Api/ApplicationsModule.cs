@@ -3,6 +3,7 @@ using Eolent.Kernel.Data;
 using Eolent.Kernel.Modules;
 using Eolent.Kernel.Settings;
 using EolentHosting.Applications.Application;
+using EolentHosting.Applications.Application.Uploads;
 using EolentHosting.Applications.Contracts;
 using EolentHosting.Applications.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,10 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<GeneratedSecrets>();
         services.TryAddScoped<HostedApplicationService>();
         services.TryAddScoped<ApplicationPartsService>();
+        services.TryAddSingleton<UploadSlots>();
+        services.TryAddSingleton<IUploadFiles, FolderUploadFiles>();
+        services.TryAddScoped<ISourceUploadStore, EfSourceUploadStore>();
+        services.TryAddScoped<UploadService>();
 
         // The values of the secrets are protected per row; the host needs AddEolentDataProtection (hub ADR 0026).
         services.AddEolentSecretColumn(ApplicationSecrets.Value);

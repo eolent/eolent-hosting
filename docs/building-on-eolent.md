@@ -21,3 +21,13 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - A foreign key cannot contain the tenant, because `TenantId` is set only while saving, so the database itself does not refuse a reference to another tenant's row.
   - `eolent entity add` makes only top-level addresses; a part that exists only with its parent is written by hand.
   - The generator names the id in the address `hostedapplicationId`, all in lower case after the first word.
+
+## Entry 3: uploads
+
+- **What Eolent gave for free:** permissions, the size settings, error codes with texts that take arguments, the audit entry of an upload, the tenant filter, and the unique violation as an exception of its own, which makes "the same content twice at once" three lines.
+- **What we had to write:** receiving a large body to a folder, and the reader of the archive. .NET's own tar reader is not safe for archives from outside: it reserves as much memory as the header of an extended attribute asks for, before a limit of ours could apply.
+- **Gaps**, none filed yet:
+  - Eolent has nothing for files: no storage, no upload operation. `Idempotent()` would read the whole body into memory, so a large upload needs its own way to be repeatable (here the checksum).
+  - The deployment kit's `backup.sh` knows the database and the key ring only, so the volume of the uploads is not in a backup. The Console's own backup (backups PRD, B9) covers it later.
+  - `eolent.json` is not a description of where things are: the host's project and the migrations are found by the template's convention.
+  - The generated `ManifestOperationsTests` fails when the shell has `ASPNETCORE_ENVIRONMENT=Development` (which `dotnet run` needs here), because ASP.NET Core then validates services that the test does not register.

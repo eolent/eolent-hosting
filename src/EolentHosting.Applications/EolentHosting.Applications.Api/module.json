@@ -41,6 +41,15 @@
       "name": "Applications.Domains.Manage",
       "displayName": "Add and remove own domains",
       "parent": "Applications.Domains"
+    },
+    {
+      "name": "Applications.Deployments",
+      "displayName": "Deployments"
+    },
+    {
+      "name": "Applications.Deployments.Create",
+      "displayName": "Upload and deploy",
+      "parent": "Applications.Deployments"
     }
   ],
   "entities": [
@@ -64,6 +73,11 @@
     },
     {
       "name": "ApplicationDomain",
+      "tenancy": "tenantScoped",
+      "auditing": true
+    },
+    {
+      "name": "SourceUpload",
       "tenancy": "tenantScoped",
       "auditing": true
     }
@@ -212,6 +226,24 @@
       "permission": "Applications.Settings.Manage",
       "tenancy": "tenantScoped",
       "entity": "ApplicationSetting"
+    },
+    {
+      "operationId": "applicationsUploadsCreate",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/uploads",
+      "description": "Upload the source of an application as a .tar.gz, the body being the archive itself. It is checked, not built. The same content again answers 200 with the upload there is.",
+      "permission": "Applications.Deployments.Create",
+      "tenancy": "tenantScoped",
+      "entity": "SourceUpload"
+    },
+    {
+      "operationId": "applicationsUploadsGet",
+      "method": "GET",
+      "path": "/api/v1/applications/{applicationId}/uploads/{uploadId}",
+      "description": "One upload.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "SourceUpload"
     }
   ],
   "settings": [
@@ -228,6 +260,20 @@
       "displayName": "Memory limit of a new application (MB)",
       "valueType": "integer",
       "default": 512,
+      "scope": "tenant"
+    },
+    {
+      "name": "Applications.MaxUploadMegabytes",
+      "displayName": "Largest upload (MB)",
+      "valueType": "integer",
+      "default": 200,
+      "scope": "tenant"
+    },
+    {
+      "name": "Applications.MaxUnpackedMegabytes",
+      "displayName": "Largest upload when unpacked (MB)",
+      "valueType": "integer",
+      "default": 1024,
       "scope": "tenant"
     }
   ],
@@ -302,6 +348,114 @@
       "arguments": [
         "hostName"
       ]
+    },
+    {
+      "code": "Applications.Uploads.TooLarge",
+      "status": 413,
+      "description": "The archive is larger than the setting Applications.MaxUploadMegabytes allows.",
+      "arguments": [
+        "maxMegabytes"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.UnpackedTooLarge",
+      "status": 413,
+      "description": "The unpacked content is larger than the setting Applications.MaxUnpackedMegabytes allows.",
+      "arguments": [
+        "maxMegabytes"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.TooManyEntries",
+      "status": 400,
+      "description": "The archive has too many files and folders.",
+      "arguments": [
+        "max"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.NotAnArchive",
+      "status": 400,
+      "description": "The body is not a complete .tar.gz archive, or uses a feature a source archive does not need."
+    },
+    {
+      "code": "Applications.Uploads.UnsafePath",
+      "status": 400,
+      "description": "A path is absolute, leaves the archive, or has characters a path must not have.",
+      "arguments": [
+        "path"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.NotAFile",
+      "status": 400,
+      "description": "The archive has a link, a device or another special entry.",
+      "arguments": [
+        "path"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.DuplicatePath",
+      "status": 400,
+      "description": "The archive has a path twice, or a file where it also has a folder.",
+      "arguments": [
+        "path"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.SecretFiles",
+      "status": 400,
+      "description": "The archive has files that usually hold secrets.",
+      "arguments": [
+        "files"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.NoManifest",
+      "status": 400,
+      "description": "There is no readable eolent.json with a valid name at the root of the archive."
+    },
+    {
+      "code": "Applications.Uploads.NotSupported",
+      "status": 400,
+      "description": "The stack or the database is one this version does not run.",
+      "arguments": [
+        "property",
+        "value",
+        "supported"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.VersionNotSupported",
+      "status": 400,
+      "description": "The Eolent version of the application is not supported.",
+      "arguments": [
+        "version",
+        "supported"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.FileMissing",
+      "status": 400,
+      "description": "A file that every such application has is missing.",
+      "arguments": [
+        "path"
+      ]
+    },
+    {
+      "code": "Applications.Uploads.NoMigration",
+      "status": 400,
+      "description": "The host's project has no migration."
+    },
+    {
+      "code": "Applications.Uploads.Busy",
+      "status": 429,
+      "description": "Too many uploads are being received, or this one took too long."
+    },
+    {
+      "code": "Applications.Uploads.StorageFull",
+      "status": 503,
+      "description": "The disk of the server is nearly full."
     }
   ],
   "localization": {

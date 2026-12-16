@@ -39,6 +39,8 @@
 - **A4.** **Stop** keeps everything and frees memory. **Start** brings back the running release without building or migrating.
 - **A5.** **Remove** needs the application's short name typed again and its own permission. It first makes a last backup when there is a database; if that backup fails, nothing is removed unless the person asks again without it, as a recorded decision to lose data (backups PRD, B3). Then the containers, database, login, volumes and images go. The record and its history stay. Backups, and the source of the releases they were made under, stay for their retention (backups PRD, G3). The short name is free again only when the removal has finished.
 - **A6.** Each application has a **memory limit** for its host (default 512 MB), changed by an administrator. The sum of the limits is shown next to the server's memory. Exceeding it is a warning, not a refusal.
+- **A7.** .NET has no sandbox: an application's code can start programs, write files and use the processor as it likes. So its **containers are limited**, and nothing in an upload changes that: no capabilities, no new privileges and no root user; at most 256 processes; one processor by default; a read-only file system, with 256 MB of temporary files in memory that count towards A6, and the key ring's folder as the only lasting place to write; logs of at most 5 files of 10 MB. An application that reaches a limit slows down or restarts; the others do not notice.
+- **A8.** PostgreSQL has no size limit per database. The operator **measures** each database and key ring with its report. At 80% of the application's limit (default 5 GB, changed by an administrator) there is a warning; above it the database is switched to read-only until it is smaller or the limit is raised. This stops an accident, not a program that sets out to switch it back; the disk check of `health` is the second line.
 
 ### Settings and secrets
 
@@ -61,15 +63,17 @@
 ### Uploads
 
 - **U1.** A person with the right uploads one compressed archive for an application. The size limit is a setting (default 200 MB, and 1 GB unpacked).
-- **U2.** The archive is checked **before anything is built**, as data: no absolute paths, parent paths or links that leave the archive; at most 50,000 entries; the limits of U1 counted while unpacking, not read from the archive's own header.
-- **U3.** It must be an Eolent application this version can run: `eolent.json` at the root with the stack `dotnet` and the database `postgresql`, a `Dockerfile`, at least one migration, and an Eolent version in the supported range. Otherwise it is refused with the reason and what to do.
-- **U4.** An archive that contains a file that usually holds secrets (`.env`, private keys, the backup folders of the deployment kit) is refused, naming the files. The command line leaves them out; this is the second check.
+- **U2.** The archive (`.tar.gz`) is checked **before anything is built**, as data, and **without unpacking it to the disk**: only files and folders, no link of any kind, no device; no absolute path, no parent path, no path twice; at most 50,000 entries; the limits of U1 counted while reading, not taken from the archive's own header. The code that unpacks it for a build is the same that checked it.
+- **U3.** It must be an Eolent application this version can run: `eolent.json` at the root with the stack `dotnet` and the database `postgresql`, the host's project where its name says (`src/<name>.Host`), at least one migration, a lock file when there is a web project, and an Eolent version in the supported range. Otherwise it is refused with the reason and what to do.
+- **U4.** An archive that contains a file that usually holds secrets (`.env`, private keys, a package configuration with a password, the Git history, the backup folders of the deployment kit) is refused, naming the files. The command line leaves them out; this is the second check.
 - **U5.** The same content uploaded twice (same checksum, same application) is stored once.
 - **U6.** An upload is kept as long as one of its releases is kept or its source is still needed (R4). One that led to no release is deleted after a day.
+- **U7.** The files that decide **how an application is built and exposed are the system's own**, whatever the upload contains: the Dockerfiles and their ignore files, the web server's configuration and start script, the deployment folder, and the package configurations `nuget.config` and `.npmrc`, so that packages come from the public registries. The upload says which of its files are not used, and a deployment says which of them **differed** from the system's, so that nobody looks for the effect of a change that was never used. An application that needs more, such as fonts or a private package source, is not supported yet.
+- **U8.** At most 4 uploads are received at once, each for at most 30 minutes, and none when the disk would have less than 1 GB left.
 
 ### Releases
 
-- **R1.** A build makes the images of the host and, when there is one, the web project, tagged with the application and the release number. It gets no secret and no runtime setting except those of C6. It has a time limit (default 20 minutes) and a memory limit.
+- **R1.** A build makes the images of the host and, when there is one, the web project, tagged with the application and the release number. It gets no secret and no runtime setting except those of C6. It uses the files of U7. It has limits: 20 minutes by default, 2 GB of memory, two processors, one build at a time, and a build cache of at most 10 GB. **U7 and the limits do not make it a sandbox**: project files, `package.json` and their packages still run their own commands while building (modules, section 5).
 - **R2.** A build that fails changes nothing that runs. The release records a stable failure code and the end of the build log, so that an agent can correct the source and upload again. A build whose task was lost (T5) counts as failed.
 - **R3.** A release records its upload, the Eolent version, the digests of its images, and after its first successful deployment the **latest migration** in the database.
 - **R4.** The running release, the previous one and the last 5 built ones are kept, with images and source. Older ones lose their images and can no longer be deployed; they keep their record. Their source goes too, unless another module still needs it: `backups` keeps the source of every release that one of its kept backups was made under.
@@ -109,7 +113,7 @@
 
 ### Concurrency and repeats
 
-- **X1.** A change to an application, setting or domain needs the record's version (`If-Match`); a stale one is refused. Creating an application, an upload or a deployment can be repeated safely with the same idempotency key.
+- **X1.** A change to an application, setting or domain needs the record's version (`If-Match`); a stale one is refused. Creating an application or a deployment can be repeated safely with the same idempotency key. An upload needs none: the same content gives the same upload (U5).
 - **X2.** Two requests for the same short name or domain cannot both succeed.
 
 ## 5. Lifecycles
@@ -177,8 +181,9 @@ Deploying from a Git repository; uploading ready images; more than one host inst
 | A1, X2, N2 | Unique indexes, and data contract tests with two racing requests |
 | D2, T2 | Filtered unique indexes: one running and one waiting deployment, one running task per application |
 | T3 to T8 | Tests of the internal API with two claiming operators, a missed heartbeat, a late result, a wrong credential |
-| U2 to U4 | A test for each kind of bad archive, with archives built by the test |
+| U2 to U4 | A test for each kind of bad archive, with archives built by the test, that also checks that no file was left behind |
+| A7, R1 | Golden files of the renderer, and on a real server an application and a build that try to exceed each limit |
 | C1, C3, L2 | A test that no operation, event, log, audit entry or stored text contains a secret value, including a build that prints one |
 | C6, D3 to D7 | Acceptance tests with a recorded engine; one smoke test with a real engine and a generated Eolent application |
 | Renderer (modules, section 4) | Golden files, and a test that each field outside the allowlist is refused |
-| N1, N3 to N6, A2 to A6, R1 to R4, D1, D8 to D10, L1, U1, U5, U6, V1, C2, C4, C5, T1, X1 | Service and HTTP tests named after the requirement |
+| N1, N3 to N6, A2 to A6, R1 to R4, D1, D8 to D10, L1, U1, U5 to U8, A8, V1, C2, C4, C5, T1, X1 | Service and HTTP tests named after the requirement |
