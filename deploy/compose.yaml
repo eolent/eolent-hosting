@@ -50,6 +50,8 @@ services:
       # The key ring that encrypts secrets (secret settings, webhook secrets) and list cursors: kept on the volume `keys`, backed up with the database by backup.sh.
       Eolent__DataProtection__ApplicationName: eolenthosting
       Eolent__DataProtection__KeysPath: /keys
+      # The source archives that people upload (docs/prd/applications.md, U1). They are not in the database and not in the dumps of backup.sh.
+      Applications__UploadsPath: /uploads
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:?set AUTHENTICATION_AUTHORITY in .env}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:?set AUTHENTICATION_AUDIENCE in .env}
       # The first administrator of the application, required: the only way into a new single deployment. Invited at each start only while nobody has that address, so it can stay set; later ones are invited by an administrator.
@@ -59,6 +61,7 @@ services:
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-}
     volumes:
       - keys:/keys
+      - uploads:/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,5 +103,6 @@ services:
 volumes:
   postgres-data:
   keys:
+  uploads:
   caddy-data:
   caddy-config:

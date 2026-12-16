@@ -78,6 +78,18 @@ public sealed class ApplicationsModel : IModuleModel
             // Nulls count as different, so any number of domains is not the primary one.
             entity.HasIndex(static e => new { e.TenantId, e.ApplicationId, e.IsPrimary }).IsUnique();
         });
+        modelBuilder.Entity<SourceUpload>(entity =>
+        {
+            entity.ToTable("applications_uploads", static table => table.HasCheckConstraint("CK_applications_uploads_Bytes", "\"Bytes\" > 0"));
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(static e => e.EolentVersion).HasMaxLength(50).IsRequired();
+            entity.Property(static e => e.UnusedFiles).IsRequired();
+            entity.Property(static e => e.RequestedBySubject).HasMaxLength(200);
+            entity.HasOne<HostedApplication>().WithMany().HasForeignKey(static e => e.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(static e => new { e.TenantId, e.ApplicationId, e.Sha256 }).IsUnique().HasFilter("\"DeletedAt\" IS NULL");
+        });
     }
 
     private static string In(string column, string[] values) => $"\"{column}\" IN ({string.Join(", ", values.Select(static v => $"'{v}'"))})";

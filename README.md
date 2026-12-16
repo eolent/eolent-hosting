@@ -23,7 +23,7 @@ One team that runs its own applications on one Linux server. It is not a platfor
 | Path | What |
 |---|---|
 | `src/EolentHosting.Host/` | The Console's host |
-| `src/EolentHosting.Applications/` | The module `applications`: so far applications, their settings, secrets and own domains |
+| `src/EolentHosting.Applications/` | The module `applications`: so far applications, their settings, secrets and own domains, and the uploads of their source |
 | `web/` | The Console's web project |
 | `tests/` | The tests; the architecture tests apply Eolent's layer rules |
 | `deploy/`, [DEPLOYMENT.md](DEPLOYMENT.md) | The Console's own deployment kit from the Eolent template |

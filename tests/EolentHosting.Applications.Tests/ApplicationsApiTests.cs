@@ -106,7 +106,7 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(("Single", "Oidc", "Stopped", "None"), (Text(created, "tenancyMode"), Text(created, "signInMode"), Text(created, "wantedState"), Text(created, "observedState")));
         Assert.Equal(512, created.GetProperty("memoryMegabytes").GetInt32());
         Assert.False(created.GetProperty("hasUndeployedChanges").GetBoolean());
-        Assert.False(created.TryGetProperty("address", out _));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (created.GetProperty("address").ValueKind, created.GetProperty("observedAt").ValueKind));
         Assert.Equal(1, await CountAsync("""select count(*) from eolent_outbox where "Type" = 'applications.application.created'"""));
     }
 
@@ -341,7 +341,7 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal("https://tickets.apps.example.com", Text(await GetAsync(path), "address"));
         Refused(HttpStatusCode.Conflict, ApplicationErrors.DomainUnderRoot, await PostAsync(path + "/domains", new { hostName = "other.apps.example.com" }));
         await SetRootDomainAsync("not a domain");
-        Assert.False((await GetAsync(path)).TryGetProperty("address", out _));
+        Assert.Equal(JsonValueKind.Null, (await GetAsync(path)).GetProperty("address").ValueKind);
     }
 
     [Fact]
@@ -350,6 +350,7 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         var (first, second) = (await ApplicationAsync(), await ApplicationAsync("other"));
         var domain = await CreatedAsync(first + "/domains", new { hostName = "Tickets.Example.com" });
         Assert.Equal(("tickets.example.com", "Pending"), (Text(domain, "hostName"), Text(domain, "state")));
+        Assert.Equal(JsonValueKind.Null, domain.GetProperty("checkedAt").ValueKind);
         Assert.Equal(TimeSpan.FromDays(7), domain.GetProperty("checksEndAt").GetDateTimeOffset() - domain.GetProperty("createdAt").GetDateTimeOffset());
         await CreatedAsync(first + "/domains", new { hostName = "www.tickets.example.com" });
         Refused(HttpStatusCode.Conflict, ApplicationErrors.DomainTaken, await PostAsync(second + "/domains", new { hostName = "tickets.example.com" }));

@@ -25,7 +25,7 @@ erDiagram
 
 ## 2. Settings, not tables
 
-`Applications.RootDomain` (empty), `Applications.MaxUploadMegabytes` (200), `Applications.MaxUnpackedMegabytes` (1024), `Applications.BuildTimeoutMinutes` (20), `Applications.DefaultMemoryMegabytes` (512), `Applications.KeptReleases` (5), `Applications.VersionCheck` (on).
+`Applications.RootDomain` (empty), `Applications.MaxUploadMegabytes` (200), `Applications.MaxUnpackedMegabytes` (1024), `Applications.BuildTimeoutMinutes` (20), `Applications.DefaultMemoryMegabytes` (512), `Applications.DefaultDatabaseMegabytes` (5120, step B6), `Applications.KeptReleases` (5), `Applications.VersionCheck` (on).
 
 The operator's credential is configuration of the two processes, not a setting (T7). So are the engine's address and key and the database administrator's login, which only the operator has.
 
@@ -43,6 +43,7 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `tenancyMode` | text(10) | no | `single`, `multi` (A2) |
 | `signInMode` | text(10) | no | `oidc`, `own` (A2) |
 | `memoryMegabytes` | int | no | A6 |
+| `databaseMegabytes` | int | no | A8. Added in step B6 |
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
 | `observedAt` | timestamp | yes | Of the operator's last report about it |
@@ -101,10 +102,11 @@ The address under the root domain is computed, not stored. It is the primary one
 | `bytes` | bigint | no | |
 | `eolentVersion` | text(50) | no | From `eolent.json` (U3) |
 | `hasWeb` | bool | no | |
+| `unusedFiles` | text[] | no | The files of the upload that the system replaces by its own (U7); at most 50, folders as one entry |
 | `requestedBySubject` | text(200) | yes | |
 | `deletedAt` | timestamp | yes | When the file was deleted (U6, R4); the row stays |
 
-The file is in the Console's storage under its `id`. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(applicationId, id)` for the reference from Release.
+The file is in the Console's storage under its `id`, outside the database: `Applications:UploadsPath` in the configuration. It is put there before the row is saved, so a crash can leave a file without a row, which step B5 clears, but never a row without its file. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(applicationId, id)` for the reference from Release.
 
 ### Release (versioned)
 

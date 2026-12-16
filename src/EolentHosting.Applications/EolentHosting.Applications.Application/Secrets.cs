@@ -55,6 +55,14 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The memory limit of a new application (A6).</summary>
     public const string DefaultMemoryMegabytes = "Applications.DefaultMemoryMegabytes";
 
+    /// <summary>The largest archive (U1).</summary>
+    public const string MaxUploadMegabytes = "Applications.MaxUploadMegabytes";
+
+    /// <summary>The most an archive may unpack to (U1).</summary>
+    public const string MaxUnpackedMegabytes = "Applications.MaxUnpackedMegabytes";
+
+    private const long Megabyte = 1024 * 1024;
+
     /// <summary>The root domain in its normal form, or null when there is none or the setting is not a host name.</summary>
     public async Task<string?> RootDomainAsync(CancellationToken cancellationToken)
         => HostNames.Normalize(await settings.GetAsync<string>(RootDomain, cancellationToken: cancellationToken).ConfigureAwait(false));
@@ -62,4 +70,12 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The default memory limit, kept inside the limits an application may have.</summary>
     public async Task<int> DefaultMemoryMegabytesAsync(CancellationToken cancellationToken)
         => Math.Clamp(await settings.GetAsync<int>(DefaultMemoryMegabytes, cancellationToken: cancellationToken).ConfigureAwait(false), HostedApplication.MinMemoryMegabytes, HostedApplication.MaxMemoryMegabytes);
+
+    /// <summary>The largest archive in bytes, between 1 MB and 2 GB whatever the setting says.</summary>
+    public async Task<long> MaxUploadBytesAsync(CancellationToken cancellationToken)
+        => Math.Clamp(await settings.GetAsync<int>(MaxUploadMegabytes, cancellationToken: cancellationToken).ConfigureAwait(false), 1, 2048) * Megabyte;
+
+    /// <summary>The most an archive may unpack to in bytes, between 1 MB and 10 GB.</summary>
+    public async Task<long> MaxUnpackedBytesAsync(CancellationToken cancellationToken)
+        => Math.Clamp(await settings.GetAsync<int>(MaxUnpackedMegabytes, cancellationToken: cancellationToken).ConfigureAwait(false), 1, 10_240) * Megabyte;
 }

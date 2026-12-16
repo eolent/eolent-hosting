@@ -4,6 +4,8 @@ obj/
 .vs/
 .idea/
 artifacts/
+# Uploaded source archives of a host started for development.
+.data/
 
 # Deployment: secrets and backups stay on the machine.
 deploy/.env

@@ -20,6 +20,7 @@ using Eolent.Kernel.Testing;
 using Eolent.Kernel.Testing.Data.PostgreSql;
 using EolentHosting.Applications.Api;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +40,8 @@ public sealed class PostgreSql : IAsyncLifetime, IAsyncDisposable
     ValueTask IAsyncDisposable.DisposeAsync() => _server.DisposeAsync();
 
     /// <summary>The module in a real pipeline on a new, empty database.</summary>
-    public ApplicationsApiHost Host() => new(_server.EmptyDatabase(Guid.NewGuid().ToString("N")));
+    /// <param name="network">Whether requests go over the network to the real web server, which has limits of its own, instead of staying in memory.</param>
+    public ApplicationsApiHost Host(bool network = false) => new(_server.EmptyDatabase(Guid.NewGuid().ToString("N")), network);
 }
 
 /// <summary>The tests that share the server.</summary>
@@ -73,6 +75,7 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     public static readonly Guid ReaderA = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000dd");
 
     private readonly WebApplication _app;
+    private readonly bool _network;
     private readonly TestTokenIssuer _issuer = new();
 
     private sealed class Context(DbContextOptions<Context> options, ITenantContext tenant, IModuleCatalog catalog, IEnumerable<IModuleModel> models)
@@ -88,10 +91,19 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     }
 
     /// <summary>Builds and starts the host.</summary>
-    public ApplicationsApiHost(string connection)
+    public ApplicationsApiHost(string connection, bool network = false)
     {
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        if (network)
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        }
+        else
+        {
+            builder.WebHost.UseTestServer();
+        }
+
+        _network = network;
         builder.Logging.ClearProviders();
         builder.Services.AddEolent(modules =>
         {
@@ -101,6 +113,8 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
         Clock = new TestClock();
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddEolentDataProtection(new EolentDataProtectionOptions { ApplicationName = "applications-tests", KeysPath = Directory.CreateTempSubdirectory("applications-tests").FullName });
+        Uploads = Directory.CreateTempSubdirectory("applications-uploads").FullName;
+        builder.Configuration["Applications:UploadsPath"] = Uploads;
         builder.Services.AddEolentTenancy();
         builder.Services.AddSingleton<ITenantDirectory, Tenants>();
         builder.Services.AddEolentAuthorization();
@@ -136,13 +150,16 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     /// <summary>The connection string of this host's database.</summary>
     public string Connection { get; }
 
+    /// <summary>The folder of the uploaded archives.</summary>
+    public string Uploads { get; }
+
     /// <summary>The clock of the host.</summary>
     public TestClock Clock { get; }
 
     /// <summary>A client that sends the token of <paramref name="subject"/>, a user of <paramref name="tenant"/>.</summary>
     public HttpClient Client(Guid subject, Guid tenant)
     {
-        var client = _app.GetTestClient();
+        var client = _network ? new HttpClient { BaseAddress = new Uri(_app.Urls.Single()) } : _app.GetTestClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _issuer.Issue(new TestPrincipal("test", subject, tenant)));
         return client;
     }

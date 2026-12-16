@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Domain;
@@ -33,9 +32,9 @@ public sealed record ApplicationDomainResponse(
     string HostName,
     string State,
     bool IsPrimary,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CheckedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CheckNote,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ChecksEndAt,
+    DateTimeOffset? CheckedAt,
+    string? CheckNote,
+    DateTimeOffset? ChecksEndAt,
     string Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);

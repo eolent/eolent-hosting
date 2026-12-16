@@ -1014,6 +1014,64 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                         });
                 });
 
+            modelBuilder.Entity("EolentHosting.Applications.Domain.SourceUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EolentVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("HasWeb")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RequestedBySubject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("UnusedFiles")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "ApplicationId", "Sha256")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("applications_uploads", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_applications_uploads_Bytes", "\"Bytes\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("EolentHosting.Applications.Domain.ApplicationDomain", b =>
                 {
                     b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
@@ -1033,6 +1091,15 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                 });
 
             modelBuilder.Entity("EolentHosting.Applications.Domain.ApplicationSetting", b =>
+                {
+                    b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.SourceUpload", b =>
                 {
                     b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
                         .WithMany()

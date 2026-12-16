@@ -13,6 +13,8 @@ Rules of this module:
 - **A secret's value leaves only in the operator's instructions.** Never put `ValueSecret`, plain or protected, into a response, an event, a log or an exception. The test `C1_C3_no_secret_value_is_in_...` reads every table; keep it.
 - **Change a setting or secret only through `ApplicationPartsService`**, which also writes the application's row. Its version is what makes two changes at once safe.
 - **A new variable that the renderer sets** goes into the reserved names of `ValueNames` first.
+- **Read an uploaded archive only with `SourceArchive`**, also to unpack it for a build. It has no mode without its checks; a second reader could see another archive than the one that was checked.
+- **A new kind of refusal** gets a code in `UploadErrors`, a text that says what to do, and a test with a bad archive made in `Archives`.
 - `ManifestOperationsTests` needs no database; the API tests start a PostgreSQL in Docker.
 
 ## Layout
