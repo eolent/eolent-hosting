@@ -63,7 +63,7 @@
 ### Uploads
 
 - **U1.** A person with the right uploads one compressed archive for an application. The size limit is a setting (default 200 MB, and 1 GB unpacked).
-- **U2.** The archive (`.tar.gz`) is checked **before anything is built**, as data, and **without unpacking it to the disk**: only files and folders, no link of any kind, no device; no absolute path, no parent path, no path twice; at most 50,000 entries; the limits of U1 counted while reading, not taken from the archive's own header. The code that unpacks it for a build is the same that checked it.
+- **U2.** The archive (`.tar.gz`) is checked **before anything is built**, as data, and **without unpacking it to the disk**: only files and folders, no link of any kind, no device; no absolute path, no parent path, no path twice, upper and lower case being the same; at most 50,000 entries; the limits of U1 counted while reading, not taken from the archive's own header. The code that unpacks it for a build is the same that checked it.
 - **U3.** It must be an Eolent application this version can run: `eolent.json` at the root with the stack `dotnet` and the database `postgresql`, the host's project where its name says (`src/<name>.Host`), at least one migration, a lock file when there is a web project, and an Eolent version in the supported range. Otherwise it is refused with the reason and what to do.
 - **U4.** An archive that contains a file that usually holds secrets (`.env`, private keys, a package configuration with a password, the Git history, the backup folders of the deployment kit) is refused, naming the files. The command line leaves them out; this is the second check.
 - **U5.** The same content uploaded twice (same checksum, same application) is stored once.

@@ -413,7 +413,12 @@
     {
       "code": "Applications.Uploads.NoManifest",
       "status": 400,
-      "description": "There is no readable eolent.json with a valid name at the root of the archive."
+      "description": "There is no eolent.json at the root of the archive."
+    },
+    {
+      "code": "Applications.Uploads.ManifestInvalid",
+      "status": 400,
+      "description": "eolent.json is not valid JSON, is larger than 64 KB, or has no usable name."
     },
     {
       "code": "Applications.Uploads.NotSupported",

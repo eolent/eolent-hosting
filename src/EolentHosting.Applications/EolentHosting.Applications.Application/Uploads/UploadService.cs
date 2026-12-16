@@ -140,7 +140,8 @@ public sealed class UploadService(ISourceUploadStore uploads, IUploadFiles files
         uploads.Add(upload);
         try
         {
-            await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            // Not cancelled half way: then nobody would know whether the row is there.
+            await unit.CommitAsync(CancellationToken.None).ConfigureAwait(false);
             return (upload, true);
         }
         catch (UniqueViolationException)
@@ -148,6 +149,28 @@ public sealed class UploadService(ISourceUploadStore uploads, IUploadFiles files
             // The same content came twice at once, and the other request was first.
             files.Delete(upload.Id);
             return (await uploads.FindAsync(application.Id, upload.Sha256, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound(), false);
+        }
+        catch
+        {
+            await DeleteUnlessSavedAsync(upload).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // A commit can fail after the database has done it (the connection broke before the answer). So the file goes only when the database says that there is no row; when it cannot say, the file stays and step B5 clears it.
+    private async Task DeleteUnlessSavedAsync(SourceUpload upload)
+    {
+        try
+        {
+            if (await uploads.GetAsync(upload.ApplicationId, upload.Id, CancellationToken.None).ConfigureAwait(false) is null)
+            {
+                files.Delete(upload.Id);
+            }
+        }
+#pragma warning disable CA1031 // The caller throws the failure of the commit; this one would hide it.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
         }
     }
 

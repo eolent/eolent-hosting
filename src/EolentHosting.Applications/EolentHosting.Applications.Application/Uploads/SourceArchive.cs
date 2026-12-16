@@ -278,11 +278,11 @@ public static class SourceArchive
         return safe ? path : throw UploadErrors.RefusedAt(UploadErrors.UnsafePath, name);
     }
 
-    // Which paths there are: a file twice, or a file that is a folder elsewhere, would mean something different to each program that unpacks it.
+    // Which paths there are, without regard to case, because two files that differ only in case become one on a developer's Mac or Windows: a file twice, or a file that is a folder elsewhere, would mean something different to each program that unpacks it.
     private sealed class Paths
     {
-        private readonly HashSet<string> _files = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _folders = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _files = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
 
         public int Entries { get; set; }
 

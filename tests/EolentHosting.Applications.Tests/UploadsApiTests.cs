@@ -196,6 +196,20 @@ public sealed class UploadsApiTests(PostgreSql database) : IAsyncLifetime
         Assert.True(File.Exists(young));
     }
 
+    [Fact]
+    public async Task U2_an_upload_the_database_does_not_take_leaves_no_file()
+    {
+        await using (var connection = new NpgsqlConnection(_host.Connection))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("alter table applications_uploads add constraint refuse_all check (false)", connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.InternalServerError, (await UploadAsync(Archives.With())).Status);
+        Assert.Empty(Files());
+    }
+
     private static async Task UntilAsync(Func<bool> condition)
     {
         for (var i = 0; i < 200 && !condition(); i++)

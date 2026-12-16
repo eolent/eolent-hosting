@@ -22,7 +22,7 @@ public sealed record SourceDescription(string EolentVersion, bool HasWeb, IReadO
 /// <summary>Decides whether an archive is an Eolent application that this version can run (U3), holds no secret (U4), and which of its files will not be used (U7). It reads; it writes and runs nothing.</summary>
 public static partial class UploadCheck
 {
-    private const int MaxReadBytes = 64 * 1024;
+    private const int MaxManifestBytes = 64 * 1024;
     private const int MaxNamedSecrets = 20;
 
     /// <summary>The supported Eolent version: the one this program is built with (PRD, open question 1).</summary>
@@ -38,7 +38,13 @@ public static partial class UploadCheck
             paths.Add(file.Path);
             if (file.Path == "eolent.json")
             {
-                manifest = await StartAsync(file, cancellationToken).ConfigureAwait(false);
+                if (file.Length > MaxManifestBytes)
+                {
+                    throw UploadErrors.Refused(UploadErrors.ManifestInvalid);
+                }
+
+                manifest = new byte[file.Length];
+                await file.Content.ReadExactlyAsync(manifest, cancellationToken).ConfigureAwait(false);
             }
 
             if (await SecretAsync(file, cancellationToken).ConfigureAwait(false) is { } secret && secrets.Count < MaxNamedSecrets && !secrets.Contains(secret))
@@ -92,7 +98,7 @@ public static partial class UploadCheck
         }
         catch (JsonException)
         {
-            throw UploadErrors.Refused(UploadErrors.NoManifest);
+            throw UploadErrors.Refused(UploadErrors.ManifestInvalid);
         }
 
         string Value(string name) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : string.Empty;
@@ -110,7 +116,7 @@ public static partial class UploadCheck
         }
 
         // The name becomes part of a path and of a build command, so it is no more than the name of a .NET project.
-        return Value("name") is { Length: <= 100 } name && ProjectName().IsMatch(name) ? (name, SupportedVersion) : throw UploadErrors.Refused(UploadErrors.NoManifest);
+        return Value("name") is { Length: <= 100 } name && ProjectName().IsMatch(name) ? (name, SupportedVersion) : throw UploadErrors.Refused(UploadErrors.ManifestInvalid);
     }
 
     // The file or the folder to name when it usually holds a secret, else null. Names are compared without regard to case.
@@ -145,13 +151,7 @@ public static partial class UploadCheck
             : name == ".npmrc" ? ["_auth", "_password"]
             : name == "nuget.config" ? ["packageSourceCredentials", "<apikeys"]
             : [];
-        if (marks.Length == 0)
-        {
-            return null;
-        }
-
-        var text = Encoding.UTF8.GetString(await StartAsync(file, cancellationToken).ConfigureAwait(false));
-        return marks.Any(m => text.Contains(m, StringComparison.OrdinalIgnoreCase)) ? file.Path : null;
+        return marks.Length > 0 && await ContainsAsync(file.Content, marks, cancellationToken).ConfigureAwait(false) ? file.Path : null;
     }
 
     // U7. A folder is one entry.
@@ -167,12 +167,29 @@ public static partial class UploadCheck
             || name.Equals("nuget.config", StringComparison.OrdinalIgnoreCase) || name.Equals(".npmrc", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
-    // The first bytes of a file, as many as a file of this kind has.
-    private static async Task<byte[]> StartAsync(ArchiveFile file, CancellationToken cancellationToken)
+    // The whole file, piece by piece. The end of each piece is looked at again with the next one, so that a mark on the border is found.
+    private static async Task<bool> ContainsAsync(Stream content, string[] marks, CancellationToken cancellationToken)
     {
-        var buffer = new byte[(int)Math.Min(file.Length, MaxReadBytes)];
-        await file.Content.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return buffer;
+        var buffer = new byte[32 * 1024];
+        var overlap = marks.Max(static m => m.Length) - 1;
+        for (var kept = 0; ;)
+        {
+            var count = await content.ReadAsync(buffer.AsMemory(kept), cancellationToken).ConfigureAwait(false);
+            if (count == 0)
+            {
+                return false;
+            }
+
+            var filled = kept + count;
+            var text = Encoding.Latin1.GetString(buffer, 0, filled);
+            if (marks.Any(m => text.Contains(m, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            kept = Math.Min(overlap, filled);
+            buffer.AsSpan(filled - kept, kept).CopyTo(buffer);
+        }
     }
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\z", RegexOptions.CultureInvariant)]

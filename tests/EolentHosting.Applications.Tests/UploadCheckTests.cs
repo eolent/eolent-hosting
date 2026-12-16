@@ -101,7 +101,8 @@ public sealed class UploadCheckTests
         await RefusedAsync(UploadErrors.DuplicatePath, Archives.Then(Archives.Entry("a", "x"), Archives.Entry("a/b/c", "x")));
         await RefusedAsync(UploadErrors.DuplicatePath, Archives.Then(Archives.Entry("a/b/c", "x"), Archives.Entry("a", "x")));
         await RefusedAsync(UploadErrors.DuplicatePath, Archives.Then(Archives.Entry("a", "x"), Archives.Entry("a/", type: '5')));
-        Assert.False((await CheckAsync(Archives.Then(Archives.Entry("a/b/c", "x"), Archives.Entry("a/b/d", "x"), Archives.Entry("a/b/", type: '5')))).HasWeb);
+        await RefusedAsync(UploadErrors.DuplicatePath, Archives.Then(Archives.Entry("Eolent.json", "{}")));
+        Assert.False((await CheckAsync(Archives.Then(Archives.Entry("a/b/c", "x"), Archives.Entry("A/b/d", "x"), Archives.Entry("a/b/", type: '5')))).HasWeb);
     }
 
     [Fact]
@@ -188,9 +189,10 @@ public sealed class UploadCheckTests
     public static TheoryData<string, string, string?> Incomplete => new()
     {
         { UploadErrors.NoManifest, "eolent.json", null },
-        { UploadErrors.NoManifest, "eolent.json", "{" },
-        { UploadErrors.NoManifest, "eolent.json", Archives.Manifest(name: "../../etc") },
-        { UploadErrors.NoManifest, "eolent.json", Archives.Manifest(name: "a;rm") },
+        { UploadErrors.ManifestInvalid, "eolent.json", "{" },
+        { UploadErrors.ManifestInvalid, "eolent.json", Archives.Manifest() + new string(' ', 70_000) },
+        { UploadErrors.ManifestInvalid, "eolent.json", Archives.Manifest(name: "../../etc") },
+        { UploadErrors.ManifestInvalid, "eolent.json", Archives.Manifest(name: "a;rm") },
         { UploadErrors.NotSupported, "eolent.json", "[]" },
         { UploadErrors.NotSupported, "eolent.json", Archives.Manifest(stack: "kotlin") },
         { UploadErrors.NotSupported, "eolent.json", Archives.Manifest(database: "sqlserver") },
@@ -227,6 +229,16 @@ public sealed class UploadCheckTests
         var refusal = await Assert.ThrowsAsync<EolentException>(() => CheckAsync(Archives.With((path, content))));
         Assert.Equal(UploadErrors.SecretFiles, refusal.Code);
         Assert.Contains(refusal.Arguments, a => Equals(a.Value, named));
+    }
+
+    [Fact]
+    public async Task U4_a_private_key_is_found_wherever_it_is_in_a_large_file()
+    {
+        // Around the border of the first piece that is read, and far behind it.
+        foreach (var before in Enumerable.Range(32 * 1024 - 20, 24).Append(300_000))
+        {
+            await RefusedAsync(UploadErrors.SecretFiles, Archives.With(("chain.pem", new string('x', before) + "PRIVATE KEY" + new string('x', 100))));
+        }
     }
 
     [Fact]

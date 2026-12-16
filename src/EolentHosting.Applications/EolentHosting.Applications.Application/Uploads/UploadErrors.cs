@@ -31,8 +31,11 @@ public static class UploadErrors
     /// <summary>Files that usually hold secrets (U4).</summary>
     public const string SecretFiles = "Applications.Uploads.SecretFiles";
 
-    /// <summary>No readable <c>eolent.json</c> at the root (U3).</summary>
+    /// <summary>No <c>eolent.json</c> at the root (U3).</summary>
     public const string NoManifest = "Applications.Uploads.NoManifest";
+
+    /// <summary>An <c>eolent.json</c> that is not JSON, is too large or has no usable name (U3).</summary>
+    public const string ManifestInvalid = "Applications.Uploads.ManifestInvalid";
 
     /// <summary>Another stack or database than this version runs (U3).</summary>
     public const string NotSupported = "Applications.Uploads.NotSupported";

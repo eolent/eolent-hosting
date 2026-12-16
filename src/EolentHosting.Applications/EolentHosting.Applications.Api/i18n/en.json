@@ -34,7 +34,7 @@
   "Applications.Uploads.SecretFiles.Title": "The upload has files that usually hold secrets",
   "Applications.Uploads.SecretFiles.Detail": "Leave these out, and set secrets of the application in its settings instead: {files}",
   "Applications.Uploads.NoManifest.Title": "The upload is not an Eolent application",
-  "Applications.Uploads.NoManifest.Detail": "eolent.json must be at the root of the archive, not in a folder, and its name must be the name of the host's project without '.Host'.",
+  "Applications.Uploads.NoManifest.Detail": "There is no eolent.json at the root of the archive. Pack the content of the application's folder, not the folder itself.",
   "Applications.Uploads.NotSupported.Title": "This kind of application cannot run here",
   "Applications.Uploads.NotSupported.Detail": "eolent.json says {property} '{value}', and only '{supported}' is supported.",
   "Applications.Uploads.VersionNotSupported.Title": "The Eolent version is not supported",
@@ -46,5 +46,7 @@
   "Applications.Uploads.Busy.Title": "Too many uploads at once",
   "Applications.Uploads.Busy.Detail": "Other uploads are being received, or this one took longer than 30 minutes. Try again.",
   "Applications.Uploads.StorageFull.Title": "The server has no space for uploads",
-  "Applications.Uploads.StorageFull.Detail": "The disk is nearly full. An administrator of the server has to make space."
+  "Applications.Uploads.StorageFull.Detail": "The disk is nearly full. An administrator of the server has to make space.",
+  "Applications.Uploads.ManifestInvalid.Title": "eolent.json cannot be used",
+  "Applications.Uploads.ManifestInvalid.Detail": "eolent.json must be valid JSON of at most 64 KB, and its name must be the name of the host's project without '.Host'."
 }

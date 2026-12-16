@@ -161,6 +161,12 @@ if (!Uri.TryCreate(builder.Configuration["Authentication:Authority"], UriKind.Ab
     throw new InvalidOperationException("Set Authentication:Authority (an absolute URL) and Authentication:Audience (appsettings.json or the environment) to the issuer and the audience of your identity provider.");
 }
 
+// Without it every upload would fail, and only then.
+if (string.IsNullOrWhiteSpace(builder.Configuration["Applications:UploadsPath"]))
+{
+    throw new InvalidOperationException("Set Applications:UploadsPath (the environment: Applications__UploadsPath) to the folder for uploaded source archives, a volume of its own in a deployment.");
+}
+
 // In development the host builds its schema the way a deployment does as soon as the application has a migration (`eolent migrations add Initial`), and from the model (EnsureCreated) while it has none. A database that EnsureCreated made
 // cannot be migrated: drop it once after adding the first migration. Elsewhere the schema comes from `--migrate` (docs/data-layer.md and docs/plans/deployment-kit.md of eolent-dotnet).
 if (app.Environment.IsDevelopment())
