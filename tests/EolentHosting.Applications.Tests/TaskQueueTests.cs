@@ -411,7 +411,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task D8_a_deployment_is_cancelled_until_its_build_is_done()
+    public async Task D8_a_deployment_is_cancelled_until_the_operator_begins_to_deploy()
     {
         var path = await ApplicationAsync("tickets");
         var waiting = await DeployAsync(path, "one");
@@ -433,6 +433,14 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, (await PostAsync($"{path}/deployments/{Text(late, "id")}/actions/cancel")).Status);
         await DoneAsync(build, Built());
         Assert.Equal("Cancelled", await StateAsync(path, late));
+        Assert.Null(await ClaimAsync());
+
+        // Built, and not deployed yet: nothing that runs has changed.
+        var between = await DeployAsync(path, "between");
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        (status, body) = await PostAsync($"{path}/deployments/{Text(between, "id")}/actions/cancel");
+        Assert.Equal((HttpStatusCode.OK, "Cancelled"), (status, Text(body, "state")));
+        Assert.Equal("Built", Text(await GetAsync($"{path}/releases/{Text(between, "releaseId")}"), "state"));
         Assert.Null(await ClaimAsync());
 
         var running = await DeployAsync(path, "four");

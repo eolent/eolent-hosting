@@ -2026,7 +2026,7 @@
         "tags": [
           "applications"
         ],
-        "summary": "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.",
+        "summary": "Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused.",
         "x-eolent-permission": "Applications.Deployments.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -2054,7 +2054,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.",
+            "description": "Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2209,7 +2209,7 @@
             }
           },
           "202": {
-            "description": "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.",
+            "description": "Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused.",
             "content": {
               "application/json": {
                 "schema": {

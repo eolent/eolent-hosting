@@ -160,7 +160,7 @@ public static class DeploymentEndpoints
                 return Results.Json(await ShowWholeAsync(application, deployment, context, store, settings).ConfigureAwait(false), statusCode: ended ? StatusCodes.Status200OK : StatusCodes.Status202Accepted);
             })
             .RequirePermission(Deploy)
-            .EolentOperation(Module, "applicationsDeploymentsCancel", Tenancy.TenantScoped, entity, "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.")
+            .EolentOperation(Module, "applicationsDeploymentsCancel", Tenancy.TenantScoped, entity, "Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused.")
             .Produces<DeploymentResponse>(StatusCodes.Status200OK)
             .Produces<DeploymentResponse>(StatusCodes.Status202Accepted);
     }

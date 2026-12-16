@@ -197,7 +197,7 @@
       "operationId": "applicationsDeploymentsCancel",
       "method": "POST",
       "path": "/api/v1/applications/{applicationId}/deployments/{deploymentId}/actions/cancel",
-      "description": "Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused.",
+      "description": "Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused.",
       "permission": "Applications.Deployments.Create",
       "tenancy": "tenantScoped",
       "entity": "Deployment"

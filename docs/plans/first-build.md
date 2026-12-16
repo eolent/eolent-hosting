@@ -27,6 +27,8 @@ One pull request each; the next starts when the one before is merged, except whe
 
 The step "backup" of a deployment (D3) is skipped until the `backups` module exists. The Console says so on every deployment that applies a migration, and the first release waits for it.
 
+The other half of R4 is missing too: `backups` keeps the source of releases that its kept backups were made under, but the daily clean-up asks no other module before it deletes a source. The plan of `backups` has to add that question to the Contracts of `applications` before its first backup is kept.
+
 ## The trial (B2)
 
 **Done on 2026-12-15**; the answers, the numbers and what is left for a real server are in [the trial of the engine](trial-of-the-engine.md).

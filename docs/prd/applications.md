@@ -87,7 +87,7 @@
 - **D5.** **Confirm** waits until the host reports ready (`/health/ready`, not the engine's answer or the container's health, which are green for a host that cannot serve), at most 5 minutes. If it does not and **no migration was applied**, the previous release is started again and the deployment is `failed` with the note `restored previous`. If a migration was applied, the system does not guess: the new version stays, the deployment is `failed`, and the person decides.
 - **D6.** Replacing the version means a short interruption, usually seconds. It is measured and shown with the deployment. There is no promise of zero interruption.
 - **D7.** **Rollback** deploys an earlier kept release. When the database's latest migration is the one that release knows (R3), it is allowed at once. When newer migrations have been applied, the person must confirm that they only added things; the confirmation is recorded with the deployment. The system never migrates a database back.
-- **D8.** A waiting deployment can be cancelled. A running one can be cancelled only while it builds: the operator is asked to stop, and the deployment ends when it has. If the build was faster, its release stays and nothing is started.
+- **D8.** A waiting deployment can be cancelled. A running one can be cancelled until the operator begins to deploy, because until then nothing that runs has changed. While it builds the operator is asked to stop, and the deployment ends when it has; if the build was faster, its release stays and nothing is started. Between the build and the deployment it ends at once, and its release stays too.
 - **D9.** Each deployment records its reason (`deploy`, `rollback`, `settings`, `import`), who asked, the release before and after, the times of its steps, the outcome, and the end of its log.
 - **D10.** A deployment can be followed until it ends without polling faster than once a second, and its answer is complete for a program: state, step, failure code, log end, address.
 
@@ -123,7 +123,7 @@
 | Application (wanted) | `stopped` (new, nothing deployed) → `running` with the first deployment; `running` ⇄ `stopped`; either → `removed` (final) |
 | Application (observed) | `none`, `starting`, `running`, `unhealthy`, `stopped`, `unknown`; set only from the operator's report; `unknown` when there was none for 3 minutes |
 | Release | `waiting` → `building` → `built` or `failed`; `waiting` → `cancelled`; `building` → `cancelled`; `built` → `pruned` (R4) |
-| Deployment | `waiting` → `running` → `succeeded`, `failed` or `lost`; `waiting` → `cancelled` or `superseded`; `running` → `cancelled` only while it builds |
+| Deployment | `waiting` → `running` → `succeeded`, `failed` or `lost`; `waiting` → `cancelled` or `superseded`; `running` → `cancelled` only until the operator begins to deploy (D8) |
 | Domain | `pending` → `active`; `active` → `pending` when it no longer resolves here for 24 hours |
 | Task | `queued` → `running` → `succeeded`, `failed` or `lost`; `queued` → `cancelled`; `running` → `cancelled` only for a build |
 

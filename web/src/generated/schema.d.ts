@@ -131,7 +131,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused. */
+        /** Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused. */
         post: operations["applicationsDeploymentsCancel"];
         delete?: never;
         options?: never;
@@ -1705,7 +1705,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused. */
+            /** @description Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1748,7 +1748,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Cancel a deployment that waits or is being built. While it is being built the answer is 202 and it ends a little later. After the build it is refused. */
+            /** @description Cancel a deployment before it changes anything that runs. While it is being built the answer is 202 and it ends a little later. Once the operator has begun to deploy it is refused. */
             202: {
                 headers: {
                     [name: string]: unknown;
