@@ -11,7 +11,7 @@ using EolentHosting.Applications.Domain;
 namespace EolentHosting.Applications.Application.Deployments;
 
 /// <summary>Gives up what is no longer needed (R4, U6), one application per unit of work.</summary>
-public sealed class RetentionService(IHostedApplicationStore applications, IDeploymentStore deployments, OperatorTaskService queue, InstallationSettings settings, IUnitOfWork unit, TimeProvider time)
+public sealed class RetentionService(IHostedApplicationStore applications, IDeploymentStore deployments, IOperatorTaskStore tasks, OperatorTaskService queue, InstallationSettings settings, IUnitOfWork unit, TimeProvider time)
 {
     /// <summary>How long an upload that led to nothing is kept (U6).</summary>
     public static readonly TimeSpan UnusedUploadKept = TimeSpan.FromDays(1);
@@ -47,7 +47,8 @@ public sealed class RetentionService(IHostedApplicationStore applications, IDepl
             release.Prune(now);
         }
 
-        if (old.Count > 0)
+        // A clean-up that did not succeed left images of releases that are marked already, so nothing else would ask for it again.
+        if (old.Count > 0 || await tasks.LastStateAsync(applicationId, TaskKinds.Prune, cancellationToken).ConfigureAwait(false) is TaskStates.Failed or TaskStates.Cancelled or TaskStates.Lost)
         {
             await queue.RequestAsync(applicationId, TaskKinds.Prune, applicationId, null, cancellationToken).ConfigureAwait(false);
         }

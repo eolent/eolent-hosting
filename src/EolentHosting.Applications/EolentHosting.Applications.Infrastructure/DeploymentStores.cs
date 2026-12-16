@@ -38,6 +38,11 @@ public sealed class EfOperatorTaskStore(EolentDbContext context) : IOperatorTask
         => await context.Set<OperatorTask>().Where(e => e.ApplicationId == applicationId && e.State == TaskStates.Queued).OrderBy(static e => e.CreatedAt).ThenBy(static e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public Task<string?> LastStateAsync(Guid applicationId, string kind, CancellationToken cancellationToken)
+        => context.Set<OperatorTask>().Where(e => e.ApplicationId == applicationId && e.Kind == kind)
+            .OrderByDescending(static e => e.CreatedAt).ThenByDescending(static e => e.Id).Select(static e => e.State).FirstOrDefaultAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<OperatorTask>> WaitingForAsync(Guid taskId, CancellationToken cancellationToken)
         => await context.Set<OperatorTask>().Where(e => e.RequiresTaskId == taskId && e.State == TaskStates.Queued).ToListAsync(cancellationToken).ConfigureAwait(false);
 

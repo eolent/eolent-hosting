@@ -22,6 +22,9 @@ public interface IOperatorTaskStore
     /// <summary>The queued tasks of an application, oldest first.</summary>
     Task<IReadOnlyList<OperatorTask>> QueuedAsync(Guid applicationId, CancellationToken cancellationToken);
 
+    /// <summary>The state of the task of this kind that was requested last for an application, or null when there is none.</summary>
+    Task<string?> LastStateAsync(Guid applicationId, string kind, CancellationToken cancellationToken);
+
     /// <summary>The queued tasks that wait for this one.</summary>
     Task<IReadOnlyList<OperatorTask>> WaitingForAsync(Guid taskId, CancellationToken cancellationToken);
 

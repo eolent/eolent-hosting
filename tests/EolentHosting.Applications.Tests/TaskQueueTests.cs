@@ -586,6 +586,37 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R4_a_clean_up_that_did_not_succeed_is_requested_again()
+    {
+        var path = await ApplicationAsync("tickets");
+        for (var i = 0; i < 7; i++)
+        {
+            await DeployAsync(path, "number " + i);
+            await RunAsync();
+        }
+
+        await CleanAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(await NextAsync(TaskKinds.Prune), "Failed", failureCode: "Operator.Images.NotDeleted")).Status);
+
+        // No release is over the limit any more, and the images are still there. While one is queued, no second one is added.
+        await CleanAsync();
+        await CleanAsync();
+        var again = await NextAsync(TaskKinds.Prune);
+        Assert.Equal([3, 4, 5, 6, 7], again.GetProperty("instructions").GetProperty("keepReleases").EnumerateArray().Select(static n => n.GetInt32()));
+        Assert.Null(await ClaimAsync());
+
+        // Lost, and so long ago that the same run deletes its record.
+        _host.Clock.Advance(TimeSpan.FromMinutes(3));
+        Assert.Equal(1, await EndLostAsync());
+        _host.Clock.Advance(TimeSpan.FromDays(31));
+        await CleanAsync();
+        await DoneAsync(await NextAsync(TaskKinds.Prune));
+
+        await CleanAsync();
+        Assert.Null(await ClaimAsync());
+    }
+
+    [Fact]
     public async Task R1_a_source_that_vanished_fails_the_deployment_and_not_the_queue()
     {
         var path = await ApplicationAsync("tickets");
