@@ -239,6 +239,7 @@ public sealed class CleanUp(IServiceScopeFactory scopes, IUploadFiles files, Tim
             }
         }
 
+        // Last, and only when every application was cleaned: a clean-up that did not succeed is requested again above, so its record is not needed any more (R4).
         var before = time.GetUtcNow() - RetentionService.HistoryKept;
         await WithContextAsync(
             async (context, token) =>
