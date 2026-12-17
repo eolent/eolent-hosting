@@ -7,6 +7,24 @@ export const lists = {
     ],
     "filterable": []
   },
+  "/api/v1/applications/{applicationId}/deployments": {
+    "sortable": [
+      "createdAt"
+    ],
+    "filterable": []
+  },
+  "/api/v1/applications/{applicationId}/releases": {
+    "sortable": [
+      "createdAt"
+    ],
+    "filterable": []
+  },
+  "/api/v1/applications/{applicationId}/tasks": {
+    "sortable": [
+      "createdAt"
+    ],
+    "filterable": []
+  },
   "/api/v1/audit-logs": {
     "sortable": [
       "occurredAt"
@@ -22,6 +40,16 @@ export const lists = {
       "resource.type",
       "resource.id",
       "traceId"
+    ]
+  },
+  "/api/v1/job-runs": {
+    "sortable": [
+      "scheduledAt"
+    ],
+    "filterable": [
+      "job",
+      "status",
+      "scheduledAt"
     ]
   },
   "/api/v1/roles": {

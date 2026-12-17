@@ -106,7 +106,7 @@ The address under the root domain is computed, not stored. It is the primary one
 | `requestedBySubject` | text(200) | yes | |
 | `deletedAt` | timestamp | yes | When the file was deleted (U6, R4); the row stays |
 
-The file is in the Console's storage under its `id`, outside the database: `Applications:UploadsPath` in the configuration. It is put there before the row is saved, so a crash can leave a file without a row, which step B5 clears, but never a row without its file. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(applicationId, id)` for the reference from Release.
+The file is in the Console's storage under its `id`, outside the database: `Applications:UploadsPath` in the configuration. It is put there before the row is saved, so a crash can leave a file without a row, which the daily clean-up deletes, but never a row without its file. Indexes: unique `(tenantId, applicationId, sha256)` where `deletedAt is null`; unique key `(applicationId, id)` for the reference from Release.
 
 ### Release (versioned)
 
@@ -137,43 +137,43 @@ Indexes: unique `(tenantId, applicationId, number)`. A unique key `(applicationI
 | `state` | text(10) | no | `waiting`, `running`, `succeeded`, `failed`, `cancelled`, `superseded`, `lost` |
 | `step` | text(10) | yes | `build`, `backup`, `migrate`, `start`, `confirm`; the last one reached |
 | `requestedBySubject` | text(200) | yes | |
-| `requestedAt` | timestamp | no | |
 | `startedAt`, `finishedAt` | timestamp | yes | |
-| `stepTimes` | json | yes | Start and end of each step |
+| `stepTimes` | json | no | Start and end of each step; empty at first |
 | `interruptionMilliseconds` | int | yes | D6 |
 | `migrationsApplied` | bool | yes | D5; null while unknown |
 | `restoredPrevious` | bool | no | D5 |
-| `migrationsConfirmedAdditive` | bool | no | The person's confirmation of D7 |
+| `migrationsConfirmedAdditive` | bool | no | The person's confirmation of D7. Added in step B8 |
 | `failureCode` | text(100) | yes | |
 | `logTail` | text(64000) | yes | Cleared 30 days after `finishedAt` |
 
 Checks: `state`, `reason` and `step` in their sets; `finishedAt` is not null exactly in a final state; `failureCode` exactly when `failed`; `restoredPrevious` only when `failed`.
-Indexes: unique `(tenantId, applicationId)` where `state = 'running'`; unique `(tenantId, applicationId)` where `state = 'waiting'` (D2); `(tenantId, applicationId, requestedAt)`.
+Indexes: unique `(tenantId, applicationId)` where `state = 'running'`; unique `(tenantId, applicationId)` where `state = 'waiting'` (D2); `(tenantId, applicationId, createdAt)`. `createdAt` is when it was requested.
 
 A deployment becomes `running` when the first of its tasks is claimed, the build and the backup included.
 
-### OperatorTask
+### OperatorTask (versioned)
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
 | `server` | text(50) | no | Copied from the application |
-| `kind` | text(50) | no | `release.build`, `deployment.run`, `application.start`, `application.stop`, `application.remove`, `domains.check`, `domains.route`; other modules register theirs (T8) |
+| `kind` | text(50) | no | `release.build`, `deployment.run`, `application.start`, `application.stop`, `application.remove`, `releases.prune` (R4), `domains.check`, `domains.route`; other modules register theirs (T8) |
 | `subjectId` | uuid | no | The record the task is for, in the module that owns the kind. No foreign key |
-| `requiresTaskId` | uuid | yes | Foreign key to OperatorTask (T3) |
+| `requiresTaskId` | uuid | yes | Foreign key to OperatorTask (T3); set to null when that one is deleted |
 | `state` | text(10) | no | `queued`, `running`, `succeeded`, `failed`, `cancelled`, `lost` |
-| `requestedAt` | timestamp | no | The order of the queue |
 | `claimToken` | uuid | yes | New for every claim; heartbeats and the result must carry it, so a late one is refused (T5) |
 | `claimedAt`, `heartbeatAt`, `finishedAt` | timestamp | yes | |
 | `cancelRequested` | bool | no | Told to the operator in the heartbeat's answer (D8) |
 | `failureCode` | text(100) | yes | |
 
 Checks: `state` in its set; `claimToken` and `claimedAt` not null when `running`; `finishedAt` exactly in a final state.
-Indexes: unique `(tenantId, applicationId)` where `state = 'running'` (T2); `(server, state, requestedAt)` for the claim; `(state, heartbeatAt)` for the job of T5. The last two have no tenant because the claim and the job work across tenants.
+Indexes: unique `(tenantId, applicationId)` where `state = 'running'` (T2); `(tenantId, applicationId, createdAt)` for the list; `(server, state, createdAt)` for the claim, without the tenant because the claim works across tenants. `createdAt` is the order of the queue. Not in the audit log: the record that a task is for is.
 
 Instructions and secrets are never stored here (T4). Finished tasks are deleted after 30 days; the owning records stay.
 
-**The claim.** In one transaction: take the oldest `queued` task of the server whose required task has `succeeded` and whose application has no `running` task, skipping rows another claim has locked; set it `running` with a new claim token. The unique index is the guarantee; the query only avoids useless conflicts.
+**The claim.** Read the oldest `queued` tasks of the server whose required task has `succeeded` and whose application has no `running` task. Then, for one after the other until one is saved, in one transaction: set it `running` with a new claim token, let its module build the instructions and change its record, and save. The version of the row makes one of two claims fail, and the unique index is the last guard, so no row is locked while instructions are built. An application whose oldest task could not be claimed is passed over until the next call, because a newer task must not overtake it.
+
+**The end of a required task** and a new task that requires it exclude each other: the request writes the required row too.
 
 ### LogRequest
 

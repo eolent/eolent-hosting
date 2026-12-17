@@ -46,6 +46,7 @@ The Eolent packages come from nuget.org and the web kit from npm, so the build n
 | `AUTHENTICATION_AUDIENCE` | the id of your API at the provider (the `aud` the tokens carry) | the provider |
 | `WEB_CLIENT_ID`, `WEB_SCOPE` | the web client's id, and its scopes: `openid profile email`, the scope that puts the audience into the access token, and `offline_access` | the provider |
 | `ADMINISTRATOR_EMAIL` | the **verified** e-mail address of the first administrator (see step 5); required, `docker compose up` refuses to start without it | you |
+| `OPERATOR_CREDENTIAL` | what the operator proves itself with to the Console, at least 32 characters (`openssl rand -hex 32`). Empty: the internal API does not exist (404) | you |
 | `COMPOSE_PROFILES` | `web` (the public service with the web project); remove the line if the application has no `web/` folder | |
 | `OUTBOX_RETAIN_DELIVERED` | how long the host keeps the events it has delivered before it deletes them (`7.00:00:00`, seven days, when empty; `0` keeps them for ever) | you |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | where to send traces and metrics, or nothing | your collector |

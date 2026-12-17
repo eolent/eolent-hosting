@@ -15,10 +15,10 @@ One pull request each; the next starts when the one before is merged, except whe
 | **B2** | **The trial** of the open questions in the module map, section 10, on a real engine. Findings are written into the module map; no product code | the three questions below have an answer | — |
 | **B3** | Application, settings, secrets, domains: rules, API, data (A1 to A3, A6, C1 to C5, N1, N2, X1, X2). **Done** | an application can be described completely; no secret comes back from any operation | B1 |
 | **B4** | Uploads: receiving, storing and checking an archive (U1 to U5, U8), and which of its files will not be used (U7). **Done** | every kind of bad archive is refused and leaves no file behind | B3 |
-| **B5** | The task queue and the internal API (T1 to T8), with releases and deployments as records (R1 to R4, D1, D2, D8 to D10), deleting uploads no release needs (U6), and start and stop (A4), which are tasks | two test operators never get the same task; a lost one is ended; a late result is refused | B3 |
-| **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | instructions become a Compose file; each field outside the allowlist is refused; every container has the limits of A7; the operator reports the server's memory, shown next to the sum of the limits (A6), and the size of each database (A8) | B2, B5 |
+| **B5** | The task queue and the internal API (T1 to T8), with releases and deployments as records (R1 to R4, D1, D2, D8 to D10), deleting uploads no release needs (U6), and start and stop (A4), which are tasks. **Done** | two test operators never get the same task; a lost one is ended; a late result is refused | B3 |
+| **B6** | The operator process: claiming, heartbeat, and the **renderer** with golden files | the operator can fetch the source of a build it claimed; instructions become a Compose file; each field outside the allowlist is refused; every container has the limits of A7; the operator reports the server's memory, shown next to the sum of the limits (A6), and the size of each database (A8) | B2, B5 |
 | **B7** | The engine adapter for Komodo, the application's database and login, and the server setup scripts | an application's containers start on a fresh Ubuntu server made by the scripts; an application that starts many processes, fills its disk or uses all processors does not slow another one; a build stays within its limits (R1) | B6 |
-| **B8** | The whole deployment: build with the system's own files (U7), migrate, start, confirm, roll back; start, stop, remove; changed sign-in settings (C6, D3 to D7, A5) | the acceptance tests of the PRD pass with a recorded engine | B4, B7 |
+| **B8** | The whole deployment: build with the system's own files (U7), migrate, start, confirm, roll back; start, stop, remove (D3 to D7, A5) | the acceptance tests of the PRD pass with a recorded engine | B4, B7 |
 | **B8a** | `login` and `deploy` of the `eolent` command line and its tool server, in the Eolent repository: pack the folder without secrets and local databases, upload, follow, return the address or the build error | a coding agent on a laptop puts an application online and repairs a failed build without help | B8 |
 | **B9** | Addresses: checking a domain, routing, certificates, redirects (N3 to N6) | an own domain gets a certificate on a real server | B8 |
 | **B10** | Logs (L1, L2) with the `logs` command of the command line and its tool server, and the notice of newer Eolent versions (V1) | a secret printed by an application does not reach the Console | B8 |
@@ -26,6 +26,8 @@ One pull request each; the next starts when the one before is merged, except whe
 | **B12** | One end-to-end check in CI with a real engine: generate an application, upload, deploy, change, deploy, roll back | it runs every night | B9, B11 |
 
 The step "backup" of a deployment (D3) is skipped until the `backups` module exists. The Console says so on every deployment that applies a migration, and the first release waits for it.
+
+The other half of R4 is missing too: `backups` keeps the source of releases that its kept backups were made under, but the daily clean-up asks no other module before it deletes a source. The plan of `backups` has to add that question to the Contracts of `applications` before its first backup is kept.
 
 ## The trial (B2)
 
@@ -41,7 +43,7 @@ The trial also measures memory and build time of one generated application, idle
 
 ## Choices made here
 
-- **Two processes, one repository.** The Console is `src/EolentHosting.Host`, the operator will be `src/EolentHosting.Operator`. They share only a small project with the types of the internal API. An architecture test forbids the operator to reference a module, and the Console to reference the engine client.
+- **Two processes, one repository.** The Console is `src/EolentHosting.Host`, the operator will be `src/EolentHosting.Operator`. They share the types of the internal API, which are in the Contracts project of `applications`: the layer rules of Eolent do not let a module use a project that is no layer of it. An architecture test will forbid the operator to reference anything else of a module, and the Console to reference the engine client.
 - **The name `EolentHosting`** is a working name in projects and namespaces. Renaming it before the first release is mechanical; after it, it is a breaking change.
 - **PostgreSQL only**, for the Console and for the applications.
 

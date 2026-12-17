@@ -1,6 +1,8 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +20,8 @@ public sealed class FolderUploadFiles(IConfiguration configuration) : IUploadFil
 
     /// <summary>What stays free on the disk (U8).</summary>
     public const long KeptFreeBytes = 1024L * 1024 * 1024;
+
+    private const string Extension = ".tar.gz";
 
     private const int CheckEvery = 16 * 1024 * 1024;
 
@@ -88,7 +92,17 @@ public sealed class FolderUploadFiles(IConfiguration configuration) : IUploadFil
     /// <inheritdoc />
     public void Delete(Guid uploadId) => File.Delete(Of(uploadId));
 
-    private string Of(Guid uploadId) => Path.Combine(Root, uploadId.ToString("N") + ".tar.gz");
+    /// <inheritdoc />
+    public IReadOnlyList<Guid> OlderThan(DateTimeOffset before)
+    {
+        var folder = new DirectoryInfo(Root);
+        return !folder.Exists ? [] : [.. folder.EnumerateFiles("*" + Extension)
+            .Where(f => f.LastWriteTimeUtc < before.UtcDateTime)
+            .Select(static f => Guid.TryParseExact(f.Name[..^Extension.Length], "N", out var id) ? id : Guid.Empty)
+            .Where(static id => id != Guid.Empty)];
+    }
+
+    private string Of(Guid uploadId) => Path.Combine(Root, uploadId.ToString("N") + Extension);
 
     // What a crash left. No request is this old (UploadService.TimeLimit).
     private void DeleteAbandoned()

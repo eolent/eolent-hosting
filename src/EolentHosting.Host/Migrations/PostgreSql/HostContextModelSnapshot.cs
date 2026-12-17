@@ -556,6 +556,167 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.ToTable("identity_role_grants", (string)null);
                 });
 
+            modelBuilder.Entity("Eolent.Jobs.Domain.Holiday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Calendar")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Calendar", "Date");
+
+                    b.ToTable("eolent_job_holidays", (string)null);
+                });
+
+            modelBuilder.Entity("Eolent.Jobs.Infrastructure.JobActiveRow", b =>
+                {
+                    b.Property<string>("Job")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TenantKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Job", "TenantKey")
+                        .HasName("pk_eolent_job_active");
+
+                    b.ToTable("eolent_job_active", (string)null);
+                });
+
+            modelBuilder.Entity("Eolent.Jobs.Infrastructure.JobRunRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("HeartbeatAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Job")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("MaxAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Owner")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("StartedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StartedByType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Traceparent")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishedAt");
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.HasIndex("TenantKey", "ScheduledAt");
+
+                    b.HasIndex("Job", "TenantKey", "ScheduledAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_eolent_job_runs_occurrence");
+
+                    b.ToTable("eolent_job_runs", (string)null);
+                });
+
+            modelBuilder.Entity("Eolent.Jobs.Infrastructure.JobScheduleRow", b =>
+                {
+                    b.Property<string>("Job")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TenantKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Cursor")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("KnownSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Paused")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Job", "TenantKey")
+                        .HasName("pk_eolent_job_schedules");
+
+                    b.ToTable("eolent_job_schedules", (string)null);
+                });
+
             modelBuilder.Entity("Eolent.Kernel.Data.IdempotencyRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -917,6 +1078,115 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.ToTable("applications_settings", (string)null);
                 });
 
+            modelBuilder.Entity("EolentHosting.Applications.Domain.Deployment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("InterruptionMilliseconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LogTail")
+                        .HasMaxLength(64000)
+                        .HasColumnType("character varying(64000)");
+
+                    b.Property<bool?>("MigrationsApplied")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("PreviousReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestedBySubject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("RestoredPrevious")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Step")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("StepTimes")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("ApplicationId", "PreviousReleaseId");
+
+                    b.HasIndex("ApplicationId", "ReleaseId");
+
+                    b.HasIndex("TenantId", "ApplicationId", "CreatedAt");
+
+                    b.HasIndex(new[] { "TenantId", "ApplicationId" }, "IX_applications_deployments_Running")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Running'");
+
+                    b.HasIndex(new[] { "TenantId", "ApplicationId" }, "IX_applications_deployments_Waiting")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Waiting'");
+
+                    b.ToTable("applications_deployments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_applications_deployments_FailureCode", "(\"State\" = 'Failed') = (\"FailureCode\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_applications_deployments_FinishedAt", "(\"State\" IN ('Succeeded', 'Failed', 'Cancelled', 'Superseded', 'Lost')) = (\"FinishedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_applications_deployments_Reason", "\"Reason\" IN ('Deploy', 'Rollback', 'Settings', 'Import')");
+
+                            t.HasCheckConstraint("CK_applications_deployments_RestoredPrevious", "NOT \"RestoredPrevious\" OR \"State\" = 'Failed'");
+
+                            t.HasCheckConstraint("CK_applications_deployments_State", "\"State\" IN ('Waiting', 'Running', 'Succeeded', 'Failed', 'Cancelled', 'Superseded', 'Lost')");
+
+                            t.HasCheckConstraint("CK_applications_deployments_Step", "\"Step\" IS NULL OR \"Step\" IN ('Build', 'Backup', 'Migrate', 'Start', 'Confirm')");
+                        });
+                });
+
             modelBuilder.Entity("EolentHosting.Applications.Domain.HostedApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -924,6 +1194,9 @@ namespace EolentHosting.Host.Migrations.PostgreSql
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CurrentReleaseId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("MemoryMegabytes")
                         .HasColumnType("integer");
@@ -992,6 +1265,8 @@ namespace EolentHosting.Host.Migrations.PostgreSql
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("Id", "CurrentReleaseId");
+
                     b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "Slug")
@@ -1011,6 +1286,180 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                             t.HasCheckConstraint("CK_applications_applications_TenancyMode", "\"TenancyMode\" IN ('Single', 'Multi')");
 
                             t.HasCheckConstraint("CK_applications_applications_WantedState", "\"WantedState\" IN ('Running', 'Stopped', 'Removed')");
+                        });
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.OperatorTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CancelRequested")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("HeartbeatAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("RequiresTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Server")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("RequiresTaskId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Server", "State", "CreatedAt");
+
+                    b.HasIndex("TenantId", "ApplicationId", "CreatedAt");
+
+                    b.HasIndex(new[] { "TenantId", "ApplicationId" }, "IX_applications_tasks_Running")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Running'");
+
+                    b.ToTable("applications_tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_applications_tasks_Claim", "\"State\" <> 'Running' OR (\"ClaimToken\" IS NOT NULL AND \"ClaimedAt\" IS NOT NULL AND \"HeartbeatAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_applications_tasks_FinishedAt", "(\"State\" IN ('Succeeded', 'Failed', 'Cancelled', 'Lost')) = (\"FinishedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_applications_tasks_State", "\"State\" IN ('Queued', 'Running', 'Succeeded', 'Failed', 'Cancelled', 'Lost')");
+                        });
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.Release", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("BuildFinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BuildLogTail")
+                        .HasMaxLength(64000)
+                        .HasColumnType("character varying(64000)");
+
+                    b.Property<DateTimeOffset?>("BuildStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("HostImageDigest")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("LatestMigration")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UploadId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("WebImageDigest")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("WebSettingsDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("ApplicationId", "UploadId");
+
+                    b.HasIndex("TenantId", "ApplicationId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("applications_releases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_applications_releases_FailureCode", "(\"State\" = 'Failed') = (\"FailureCode\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_applications_releases_HostImageDigest", "\"State\" NOT IN ('Built', 'Pruned') OR \"HostImageDigest\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_applications_releases_State", "\"State\" IN ('Waiting', 'Building', 'Built', 'Failed', 'Cancelled', 'Pruned')");
                         });
                 });
 
@@ -1058,8 +1507,6 @@ namespace EolentHosting.Host.Migrations.PostgreSql
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicationId");
-
                     b.HasIndex("TenantId");
 
                     b.HasIndex("TenantId", "ApplicationId", "Sha256")
@@ -1095,6 +1542,68 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
                         .WithMany()
                         .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.Deployment", b =>
+                {
+                    b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EolentHosting.Applications.Domain.Release", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId", "PreviousReleaseId")
+                        .HasPrincipalKey("ApplicationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EolentHosting.Applications.Domain.Release", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId", "ReleaseId")
+                        .HasPrincipalKey("ApplicationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_applications_deployments_applications_releases_Application~1");
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.HostedApplication", b =>
+                {
+                    b.HasOne("EolentHosting.Applications.Domain.Release", null)
+                        .WithMany()
+                        .HasForeignKey("Id", "CurrentReleaseId")
+                        .HasPrincipalKey("ApplicationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.OperatorTask", b =>
+                {
+                    b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EolentHosting.Applications.Domain.OperatorTask", null)
+                        .WithMany()
+                        .HasForeignKey("RequiresTaskId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.Release", b =>
+                {
+                    b.HasOne("EolentHosting.Applications.Domain.HostedApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EolentHosting.Applications.Domain.SourceUpload", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId", "UploadId")
+                        .HasPrincipalKey("ApplicationId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

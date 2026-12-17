@@ -61,6 +61,9 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The most an archive may unpack to (U1).</summary>
     public const string MaxUnpackedMegabytes = "Applications.MaxUnpackedMegabytes";
 
+    /// <summary>How many built releases are kept beside the running and the previous one (R4).</summary>
+    public const string KeptReleases = "Applications.KeptReleases";
+
     private const long Megabyte = 1024 * 1024;
 
     /// <summary>The root domain in its normal form, or null when there is none or the setting is not a host name.</summary>
@@ -78,4 +81,8 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The most an archive may unpack to in bytes, between 1 MB and 10 GB.</summary>
     public async Task<long> MaxUnpackedBytesAsync(CancellationToken cancellationToken)
         => Math.Clamp(await settings.GetAsync<int>(MaxUnpackedMegabytes, cancellationToken: cancellationToken).ConfigureAwait(false), 1, 10_240) * Megabyte;
+
+    /// <summary>How many built releases are kept, between 1 and 100.</summary>
+    public async Task<int> KeptReleasesAsync(CancellationToken cancellationToken)
+        => Math.Clamp(await settings.GetAsync<int>(KeptReleases, cancellationToken: cancellationToken).ConfigureAwait(false), 1, 100);
 }

@@ -127,7 +127,7 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
     }
 
     /// <summary>A page of the list.</summary>
-    public Task<HostedApplicationPage> ListAsync(int limit, HostedApplicationPosition? after, CancellationToken cancellationToken) => _store.ListAsync(limit, after, cancellationToken);
+    public Task<ListPage<HostedApplication>> ListAsync(int limit, ListPosition? after, CancellationToken cancellationToken) => _store.ListAsync(limit, after, cancellationToken);
 
     /// <inheritdoc />
     public async Task<HostedApplicationInfo?> GetAsync(Guid id, CancellationToken cancellationToken)

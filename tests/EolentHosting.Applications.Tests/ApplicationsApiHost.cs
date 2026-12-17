@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -74,6 +75,9 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     /// <summary>A user of tenant A who may read applications and nothing else.</summary>
     public static readonly Guid ReaderA = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000dd");
 
+    /// <summary>What the operator of these tests proves itself with.</summary>
+    public const string OperatorCredential = "test-credential-of-the-operator-0123456789";
+
     private readonly WebApplication _app;
     private readonly bool _network;
     private readonly TestTokenIssuer _issuer = new();
@@ -105,6 +109,7 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
 
         _network = network;
         builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(Faults);
         builder.Services.AddEolent(modules =>
         {
             modules.AddModule(new AuditModule());
@@ -115,6 +120,7 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
         builder.Services.AddEolentDataProtection(new EolentDataProtectionOptions { ApplicationName = "applications-tests", KeysPath = Directory.CreateTempSubdirectory("applications-tests").FullName });
         Uploads = Directory.CreateTempSubdirectory("applications-uploads").FullName;
         builder.Configuration["Applications:UploadsPath"] = Uploads;
+        builder.Configuration[OperatorEndpoints.CredentialKey] = OperatorCredential;
         builder.Services.AddEolentTenancy();
         builder.Services.AddSingleton<ITenantDirectory, Tenants>();
         builder.Services.AddEolentAuthorization();
@@ -153,6 +159,9 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     /// <summary>The folder of the uploaded archives.</summary>
     public string Uploads { get; }
 
+    /// <summary>The errors the module wrote to the log, which no answer shows.</summary>
+    public FaultLog Faults { get; } = new();
+
     /// <summary>The clock of the host.</summary>
     public TestClock Clock { get; }
 
@@ -161,6 +170,18 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
     {
         var client = _network ? new HttpClient { BaseAddress = new Uri(_app.Urls.Single()) } : _app.GetTestClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _issuer.Issue(new TestPrincipal("test", subject, tenant)));
+        return client;
+    }
+
+    /// <summary>A client for the internal API.</summary>
+    public HttpClient Operator(string? credential = OperatorCredential)
+    {
+        var client = _network ? new HttpClient { BaseAddress = new Uri(_app.Urls.Single()) } : _app.GetTestClient();
+        if (credential is not null)
+        {
+            client.DefaultRequestHeaders.Add(OperatorEndpoints.CredentialHeader, credential);
+        }
+
         return client;
     }
 
@@ -197,5 +218,39 @@ public sealed class TestClock : TimeProvider
 {
     private long _ticks = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero).UtcTicks;
 
+    /// <summary>Moves the time forward.</summary>
+    public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+
     public override DateTimeOffset GetUtcNow() => new(Interlocked.Add(ref _ticks, TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
+}
+
+/// <summary>Keeps what this module logs as an error.</summary>
+public sealed class FaultLog : ILoggerProvider
+{
+    private readonly ConcurrentQueue<string> _entries = new();
+
+    /// <summary>The errors.</summary>
+    public IReadOnlyCollection<string> Entries => _entries;
+
+    public ILogger CreateLogger(string categoryName) => new Writer(categoryName.StartsWith("EolentHosting.", StringComparison.Ordinal) ? _entries : null);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Writer(ConcurrentQueue<string>? entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => entries is not null && logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                entries!.Enqueue(formatter(state, exception) + Environment.NewLine + exception);
+            }
+        }
+    }
 }

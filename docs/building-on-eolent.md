@@ -31,3 +31,13 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - The deployment kit's `backup.sh` knows the database and the key ring only, so the volume of the uploads is not in a backup. The Console's own backup (backups PRD, B9) covers it later.
   - `eolent.json` is not a description of where things are: the host's project and the migrations are found by the template's convention.
   - The generated `ManifestOperationsTests` fails when the shell has `ASPNETCORE_ENVIRONMENT=Development` (which `dotnet run` needs here), because ASP.NET Core then validates services that the test does not register.
+
+## Entry 4: the task queue, releases and deployments
+
+- **What Eolent gave for free:** the version check that decides between two claims, the retry of a lost race (`ConflictRetry`), events saved with the change they tell about, the scheduler with a history of its runs and a screen for it, the decryption of secrets, and operations without a tenant for the operator's API. The test that lets eight operators claim at once needs a real PostgreSQL, which every test has.
+- **What we had to write:** the queue itself. Eolent's jobs run inside the application; work that another process fetches, confirms and reports is something else. Also the rules of deployments, the operator's API with its credential, and taking secrets out of logs.
+- **Gaps**, none filed yet:
+  - A question across tenants (what can be claimed on this server?) has no supported way: the filter cannot be lifted outside tests, so three small queries are raw SQL.
+  - `IUnitOfWork` gives no consistent view of several reads. A row and its record, read one after the other, can come from before and after another process's change. The race tests found it; the queue now asks whether the row changed before it believes an error.
+  - `.Idempotent()` saves its claim through the request's own unit of work, so such an operation cannot use `ConflictRetry` and answers "try again" instead.
+  - A job that runs every minute writes a row per run. They are kept for a week here instead of 30 days.

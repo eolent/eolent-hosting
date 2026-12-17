@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Eolent.Kernel.Data;
+using Eolent.Kernel.Errors;
+using Eolent.Kernel.Events;
+using Eolent.Kernel.Persistence;
+using Eolent.Kernel.Tenants;
+using EolentHosting.Applications.Application.Deployments;
+using EolentHosting.Applications.Application.Tasks;
+using EolentHosting.Applications.Application.Uploads;
+using EolentHosting.Applications.Contracts;
+using EolentHosting.Applications.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace EolentHosting.Applications.Infrastructure;
+
+/// <summary>A task that may be claimed.</summary>
+internal sealed record ClaimableTask(Guid Id, Guid TenantId, Guid ApplicationId);
+
+/// <summary>
+/// The three questions of this module that have no tenant: what can be claimed on a server, whose a task is, and which uploads exist. They are raw SQL because the data layer rightly filters everything else.
+/// They answer ids only; whatever is done with them runs in the tenant of the row.
+/// </summary>
+internal static class AcrossTenants
+{
+    /// <summary>The queued tasks of a server that may run now (T2, T3), oldest first.</summary>
+    public static Task<List<ClaimableTask>> ClaimableAsync(this EolentDbContext context, string server, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<ClaimableTask>($"""
+            select t."Id", t."TenantId", t."ApplicationId" from applications_tasks t
+            where t."Server" = {server} and t."State" = 'Queued'
+              and not exists (select 1 from applications_tasks r where r."TenantId" = t."TenantId" and r."ApplicationId" = t."ApplicationId" and r."State" = 'Running')
+              and (t."RequiresTaskId" is null or exists (select 1 from applications_tasks q where q."Id" = t."RequiresTaskId" and q."State" = 'Succeeded'))
+            order by t."CreatedAt", t."Id"
+            limit 100
+            """).ToListAsync(cancellationToken);
+
+    /// <summary>The tenant of a task, or null when there is none with this id.</summary>
+    public static async Task<Guid?> TenantOfAsync(this EolentDbContext context, Guid taskId, CancellationToken cancellationToken)
+        => await context.Database.SqlQuery<Guid?>($"""select "TenantId" as "Value" from applications_tasks where "Id" = {taskId}""").SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Those of the uploads that still own their file.</summary>
+    public static Task<List<Guid>> WithFileAsync(this EolentDbContext context, IReadOnlyList<Guid> uploadIds, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<Guid>($"""select "Id" as "Value" from applications_uploads where "DeletedAt" is null and "Id" = any({uploadIds.ToArray()})""").ToListAsync(cancellationToken);
+}
+
+/// <summary>When this process began to watch the tasks. While the Console did not run nobody could reach it, so that time is not silence (T5).</summary>
+public sealed class WatchStart(TimeProvider time)
+{
+    /// <summary>The time.</summary>
+    public DateTimeOffset At { get; } = time.GetUtcNow();
+}
+
+/// <inheritdoc cref="IOperatorDispatcher" />
+public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, WatchStart start, TimeProvider time, ILogger<OperatorDispatcher> logger) : IOperatorDispatcher
+{
+    /// <inheritdoc />
+    public async Task<ClaimedTask?> ClaimAsync(string server, CancellationToken cancellationToken)
+    {
+        List<ClaimableTask> candidates;
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            candidates = await scope.ServiceProvider.GetRequiredService<EolentDbContext>().ClaimableAsync(server, cancellationToken).ConfigureAwait(false);
+        }
+
+        // An application whose oldest task could not be claimed is left alone until the next call: a newer task must not overtake it (T2).
+        var passed = new HashSet<Guid>();
+        foreach (var candidate in candidates.Where(c => !passed.Contains(c.ApplicationId)))
+        {
+            using var tenant = InTenant(candidate.TenantId);
+            if (await TryClaimAsync(candidate.Id, cancellationToken).ConfigureAwait(false) is { } claimed)
+            {
+                return claimed;
+            }
+
+            passed.Add(candidate.ApplicationId);
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public async Task<TaskHeartbeatAnswer> HeartbeatAsync(Guid taskId, TaskHeartbeat heartbeat, CancellationToken cancellationToken)
+    {
+        using var tenant = InTenant(await TenantOfAsync(taskId, cancellationToken).ConfigureAwait(false));
+        return await RetryAsync((service, token) => service.HeartbeatAsync(taskId, heartbeat, token), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task ReportAsync(Guid taskId, TaskReport report, CancellationToken cancellationToken)
+    {
+        using var tenant = InTenant(await TenantOfAsync(taskId, cancellationToken).ConfigureAwait(false));
+        await RetryAsync(
+            async (service, token) =>
+            {
+                await service.ReportAsync(taskId, report, token).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> EndLostAsync(CancellationToken cancellationToken)
+    {
+        var silentSince = time.GetUtcNow() - OperatorTask.LostAfter;
+        if (start.At > silentSince)
+        {
+            return 0;
+        }
+
+        IReadOnlyList<Guid> silent;
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            silent = await scope.ServiceProvider.GetRequiredService<IOperatorTaskStore>().SilentSinceAsync(silentSince, cancellationToken).ConfigureAwait(false);
+        }
+
+        var ended = 0;
+        foreach (var id in silent)
+        {
+            // Looked at again in each attempt: a heartbeat or a result that came in the meantime wins.
+            if (await RetryAsync((service, token) => service.EndLostAsync(id, silentSince, token), cancellationToken).ConfigureAwait(false))
+            {
+                LogLost(id);
+                ended++;
+            }
+        }
+
+        return ended;
+    }
+
+    private async Task<ClaimedTask?> TryClaimAsync(Guid taskId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            try
+            {
+                return await InScopeAsync((service, token) => service.ClaimAsync(taskId, token), cancellationToken).ConfigureAwait(false);
+            }
+            catch (TaskRefusedException refusal)
+            {
+                LogRefused(taskId, refusal.Code);
+                return await RetryAsync<ClaimedTask?>(
+                    async (service, token) =>
+                    {
+                        await service.RefuseAsync(taskId, refusal.Code, token).ConfigureAwait(false);
+                        return null;
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is ConcurrencyConflictException or UniqueViolationException)
+        {
+            // Another claim was first, or a person changed something the instructions are made of. The next call sees how it is now.
+            return null;
+        }
+#pragma warning disable CA1031 // Whatever is wrong with one task must not keep the others waiting. It stays queued, and every call says so in the log.
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogClaimFailed(exception, taskId);
+            return null;
+        }
+    }
+
+    // The tenant of the row, and the system as the one who acts: the audit log says that it was the operator.
+    private static Both InTenant(Guid tenantId) => new(
+        AmbientTenantContext.Use(tenantId),
+        AmbientEventContext.Use(new EventContext(tenantId, ActorType.System, null) { ActorExtensions = new Dictionary<string, string> { ["x-component"] = "operator" } }));
+
+    private async Task<Guid> TenantOfAsync(Guid taskId, CancellationToken cancellationToken)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            return await scope.ServiceProvider.GetRequiredService<EolentDbContext>().TenantOfAsync(taskId, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
+        }
+    }
+
+    private async Task<T> InScopeAsync<T>(Func<OperatorTaskService, CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            return await work(scope.ServiceProvider.GetRequiredService<OperatorTaskService>(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private Task<T> RetryAsync<T>(Func<OperatorTaskService, CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+        => ConflictRetry.RunAsync(scopes, (services, token) => work(services.GetRequiredService<OperatorTaskService>(), token), cancellationToken: cancellationToken);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The operator's task {TaskId} could not be started and has failed: {Code}")]
+    private partial void LogRefused(Guid taskId, string code);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The operator's task {TaskId} could not be claimed; it stays in the queue")]
+    private partial void LogClaimFailed(Exception exception, Guid taskId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The operator's task {TaskId} is lost: there was no heartbeat for two minutes")]
+    private partial void LogLost(Guid taskId);
+
+    private sealed class Both(IDisposable first, IDisposable second) : IDisposable
+    {
+        public void Dispose()
+        {
+            second.Dispose();
+            first.Dispose();
+        }
+    }
+}
+
+/// <inheritdoc cref="ICleanUp" />
+public sealed class CleanUp(IServiceScopeFactory scopes, IUploadFiles files, TimeProvider time) : ICleanUp
+{
+    /// <inheritdoc />
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        foreach (var application in await WithContextAsync((context, token) => context.Set<HostedApplication>().Select(static e => e.Id).ToListAsync(token), cancellationToken).ConfigureAwait(false))
+        {
+            var unused = await ConflictRetry.RunAsync(scopes, (services, token) => services.GetRequiredService<RetentionService>().CleanAsync(application, token), cancellationToken: cancellationToken).ConfigureAwait(false);
+            foreach (var upload in unused)
+            {
+                files.Delete(upload);
+            }
+        }
+
+        // What no row owns: left by a crash between the file and its row, in either order. A day old, so that no upload is under way.
+        var old = files.OlderThan(time.GetUtcNow() - RetentionService.UnusedUploadKept);
+        if (old.Count > 0)
+        {
+            var owned = await WithContextAsync((context, token) => context.WithFileAsync(old, token), cancellationToken).ConfigureAwait(false);
+            foreach (var orphan in old.Except(owned))
+            {
+                files.Delete(orphan);
+            }
+        }
+
+        // Last, and only when every application was cleaned: a clean-up that did not succeed is requested again above, so its record is not needed any more (R4).
+        var before = time.GetUtcNow() - RetentionService.HistoryKept;
+        await WithContextAsync(
+            async (context, token) =>
+            {
+                await context.Set<Deployment>().Where(e => e.FinishedAt < before && e.LogTail != null).ExecuteUpdateAsync(static s => s.SetProperty(static e => e.LogTail, (string?)null), token).ConfigureAwait(false);
+                return await context.Set<OperatorTask>().Where(e => e.FinishedAt < before).ExecuteDeleteAsync(token).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<T> WithContextAsync<T>(Func<EolentDbContext, CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            return await work(scope.ServiceProvider.GetRequiredService<EolentDbContext>(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+}

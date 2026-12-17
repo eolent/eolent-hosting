@@ -20,6 +20,8 @@ public static class ApplicationsEndpoints
         endpoints.MapHostedApplicationOperations();
         endpoints.MapApplicationPartOperations();
         endpoints.MapUploadOperations();
+        endpoints.MapDeploymentOperations();
+        endpoints.MapOperatorApi();
         return endpoints;
     }
 }
