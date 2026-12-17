@@ -9,6 +9,7 @@ using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Manifests;
 using EolentHosting.Applications.Application;
+using EolentHosting.Applications.Application.Tasks;
 using EolentHosting.Applications.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -27,11 +28,22 @@ public sealed record HostedApplicationResponse(
     string WantedState,
     string ObservedState,
     DateTimeOffset? ObservedAt,
+    long? DatabaseBytes,
+    long? KeyRingBytes,
     bool HasUndeployedChanges,
     string? Address,
     string Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
+
+/// <summary>The server as the operator last reported it (A6, T12).</summary>
+/// <param name="Server">Its name.</param>
+/// <param name="ReportedAt">When, by the operator's clock.</param>
+/// <param name="MemoryTotalBytes">Its memory.</param>
+/// <param name="MemoryFreeBytes">The free part.</param>
+/// <param name="LimitsMegabytes">The sum of the limits of what runs.</param>
+/// <param name="LimitsExceedMemory">The warning of A6: the limits are more than the memory.</param>
+public sealed record ServerResponse(string Server, DateTimeOffset ReportedAt, long MemoryTotalBytes, long MemoryFreeBytes, int LimitsMegabytes, bool LimitsExceedMemory);
 
 /// <summary>The envelope of a list (spec/api-conventions.md section 5).</summary>
 public sealed record HostedApplicationListResponse(IReadOnlyList<HostedApplicationResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
@@ -73,7 +85,18 @@ public static class HostedApplicationEndpoints
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<HostedApplicationResponse>(StatusCodes.Status200OK);
+        endpoints.MapGet("/api/v1/server", (Func<HttpContext, IServerReportStore, Task<IResult>>)ServerAsync)
+            .RequirePermission("Applications.Applications.Read")
+            .EolentOperation(Module, "applicationsServerGet", Tenancy.TenantScoped, nameof(ServerReport), "The server as the operator last reported it: its memory next to the sum of the limits of what runs (a warning when the limits are more), and when it was reported. Not found until the first report.")
+            .Produces<ServerResponse>(StatusCodes.Status200OK);
         return endpoints;
+    }
+
+    private static async Task<IResult> ServerAsync(HttpContext context, IServerReportStore reports)
+    {
+        var all = await reports.ListAsync(context.RequestAborted).ConfigureAwait(false);
+        var report = all.Count > 0 ? all[0] : throw EolentException.NotFound();
+        return Results.Ok(new ServerResponse(report.Server, report.ReportedAt, report.MemoryTotalBytes, report.MemoryFreeBytes, report.LimitsMegabytes, report.LimitsMegabytes * 1024L * 1024 > report.MemoryTotalBytes));
     }
 
     /// <summary>The address under the root domain (N1).</summary>
@@ -89,6 +112,8 @@ public static class HostedApplicationEndpoints
         entity.WantedState,
         entity.ObservedState,
         entity.ObservedAt,
+        entity.DatabaseBytes,
+        entity.KeyRingBytes,
         entity.HasUndeployedChanges,
         Address(entity, rootDomain),
         entity.Version,

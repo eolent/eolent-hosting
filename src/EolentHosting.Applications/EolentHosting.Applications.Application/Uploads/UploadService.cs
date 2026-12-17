@@ -39,6 +39,9 @@ public interface IUploadFiles
     /// <summary>Deletes the file of an upload; without one it does nothing.</summary>
     void Delete(Guid uploadId);
 
+    /// <summary>Opens the file of an upload for reading, for the operator (T9, T11). It throws when the file is not there.</summary>
+    Stream OpenRead(Guid uploadId);
+
     /// <summary>The uploads that have a file older than this.</summary>
     IReadOnlyList<Guid> OlderThan(DateTimeOffset before);
 }

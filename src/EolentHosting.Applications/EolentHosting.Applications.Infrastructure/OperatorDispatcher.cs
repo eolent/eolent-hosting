@@ -22,8 +22,11 @@ namespace EolentHosting.Applications.Infrastructure;
 /// <summary>A task that may be claimed.</summary>
 internal sealed record ClaimableTask(Guid Id, Guid TenantId, Guid ApplicationId);
 
+/// <summary>An application that is not removed, and whose it is.</summary>
+internal sealed record ApplicationOwner(string Slug, Guid TenantId);
+
 /// <summary>
-/// The three questions of this module that have no tenant: what can be claimed on a server, whose a task is, and which uploads exist. They are raw SQL because the data layer rightly filters everything else.
+/// The four questions of this module that have no tenant: what can be claimed on a server, whose a task is, which uploads exist, and whose the applications of a report are. They are raw SQL because the data layer rightly filters everything else.
 /// They answer ids only; whatever is done with them runs in the tenant of the row.
 /// </summary>
 internal static class AcrossTenants
@@ -43,6 +46,10 @@ internal static class AcrossTenants
     public static async Task<Guid?> TenantOfAsync(this EolentDbContext context, Guid taskId, CancellationToken cancellationToken)
         => await context.Database.SqlQuery<Guid?>($"""select "TenantId" as "Value" from applications_tasks where "Id" = {taskId}""").SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <summary>The applications that are not removed and have one of these short names, with their tenants (T12).</summary>
+    public static Task<List<ApplicationOwner>> OwnersAsync(this EolentDbContext context, IReadOnlyList<string> slugs, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<ApplicationOwner>($"""select a."Slug", a."TenantId" from applications_applications a where a."RemovedAt" is null and a."Slug" = any({slugs.ToArray()})""").ToListAsync(cancellationToken);
+
     /// <summary>Those of the uploads that still own their file.</summary>
     public static Task<List<Guid>> WithFileAsync(this EolentDbContext context, IReadOnlyList<Guid> uploadIds, CancellationToken cancellationToken)
         => context.Database.SqlQuery<Guid>($"""select "Id" as "Value" from applications_uploads where "DeletedAt" is null and "Id" = any({uploadIds.ToArray()})""").ToListAsync(cancellationToken);
@@ -56,7 +63,7 @@ public sealed class WatchStart(TimeProvider time)
 }
 
 /// <inheritdoc cref="IOperatorDispatcher" />
-public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, WatchStart start, TimeProvider time, ILogger<OperatorDispatcher> logger) : IOperatorDispatcher
+public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, WatchStart start, TimeProvider time, ITenancyMode tenancy, ILogger<OperatorDispatcher> logger) : IOperatorDispatcher
 {
     /// <inheritdoc />
     public async Task<ClaimedTask?> ClaimAsync(string server, CancellationToken cancellationToken)
@@ -102,6 +109,69 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
                 return true;
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken)
+    {
+        OperatorReportService.Validate(report);
+        var slugs = (report.Applications ?? []).Select(static a => a.Application!).ToList();
+        List<ApplicationOwner> owners;
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            owners = slugs.Count == 0 ? [] : await scope.ServiceProvider.GetRequiredService<EolentDbContext>().OwnersAsync(slugs, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The server's numbers are written wherever an application of the report is, and in the built-in tenant of a single deployment, which is where people read them.
+        var tenants = owners.Select(static o => o.TenantId).ToHashSet();
+        if (tenancy.BuiltInTenantId is { } builtIn)
+        {
+            tenants.Add(builtIn);
+        }
+
+        foreach (var id in tenants)
+        {
+            using var tenant = InTenant(id);
+            await ConflictRetry.RunAsync(scopes, (services, token) => services.GetRequiredService<OperatorReportService>().ApplyAsync(report, token), cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        var known = owners.Select(static o => o.Slug).ToHashSet(StringComparer.Ordinal);
+        return [.. slugs.Where(s => !known.Contains(s))];
+    }
+
+    /// <inheritdoc />
+    public async Task<SourceFile?> OpenSourceAsync(Guid taskId, Guid claimToken, CancellationToken cancellationToken)
+    {
+        Guid tenantId;
+        try
+        {
+            tenantId = await TenantOfAsync(taskId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EolentException)
+        {
+            return null;
+        }
+
+        // The scope lives as long as the stream: the endpoint disposes it with the stream.
+        var scope = scopes.CreateAsyncScope();
+        using var tenant = InTenant(tenantId);
+        try
+        {
+            var opened = await scope.ServiceProvider.GetRequiredService<OperatorSourceService>().OpenAsync(taskId, claimToken, cancellationToken).ConfigureAwait(false);
+            if (opened is null)
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            return opened with { Content = new ScopedStream(opened.Content, scope) };
+        }
+        catch
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -202,6 +272,54 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The operator's task {TaskId} is lost: there was no heartbeat for two minutes")]
     private partial void LogLost(Guid taskId);
+
+    // The file, and the scope that read the rows, are let go together when the answer is sent.
+    private sealed class ScopedStream(System.IO.Stream inner, AsyncServiceScope scope) : System.IO.Stream
+    {
+        public override bool CanRead => inner.CanRead;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+
+        public override void Flush() => inner.Flush();
+
+        public override long Seek(long offset, System.IO.SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            await scope.DisposeAsync().ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                scope.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
 
     private sealed class Both(IDisposable first, IDisposable second) : IDisposable
     {

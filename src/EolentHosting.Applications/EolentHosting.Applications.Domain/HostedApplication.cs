@@ -50,6 +50,12 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     /// <summary>When the operator reported it.</summary>
     public DateTimeOffset? ObservedAt { get; private set; }
 
+    /// <summary>The size of its database in the last report (A8), in bytes.</summary>
+    public long? DatabaseBytes { get; private set; }
+
+    /// <summary>The size of its key ring in the last report, in bytes.</summary>
+    public long? KeyRingBytes { get; private set; }
+
     /// <summary>The release that runs, or ran last; null before the first successful deployment.</summary>
     public Guid? CurrentReleaseId { get; private set; }
 
@@ -92,6 +98,23 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
 
         TenancyMode = tenancyMode;
         SignInMode = signInMode;
+    }
+
+    /// <summary>What the operator reported (T10, T12). A report that is not newer than the last one changes nothing.</summary>
+    /// <returns>Whether it was taken.</returns>
+    public bool Observe(string state, long? databaseBytes, long? keyRingBytes, DateTimeOffset reportedAt, DateTimeOffset now)
+    {
+        if (ObservedAt is { } last && reportedAt <= last)
+        {
+            return false;
+        }
+
+        ObservedState = state;
+        ObservedAt = reportedAt;
+        DatabaseBytes = databaseBytes;
+        KeyRingBytes = keyRingBytes;
+        UpdatedAt = now;
+        return true;
     }
 
     /// <summary>People want it to run or to stand still (A3, A4).</summary>

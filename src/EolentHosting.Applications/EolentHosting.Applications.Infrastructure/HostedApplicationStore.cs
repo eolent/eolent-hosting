@@ -40,6 +40,17 @@ public sealed class ApplicationsModel : IModuleModel
             entity.HasIndex(static e => new { e.TenantId, e.Slug }).IsUnique().HasFilter("\"RemovedAt\" IS NULL");
             entity.HasIndex(static e => new { e.TenantId, e.CreatedAt });
         });
+        modelBuilder.Entity<ServerReport>(entity =>
+        {
+            entity.ToTable("applications_server_reports", static table =>
+            {
+                table.HasCheckConstraint("CK_applications_server_reports_Memory", "\"MemoryTotalBytes\" >= 0 AND \"MemoryFreeBytes\" BETWEEN 0 AND \"MemoryTotalBytes\" AND \"LimitsMegabytes\" >= 0");
+            });
+            entity.HasKey(static e => e.Id);
+            entity.Property(static e => e.Id).ValueGeneratedNever();
+            entity.Property(static e => e.Server).HasMaxLength(50).IsRequired();
+            entity.HasIndex(static e => new { e.TenantId, e.Server }).IsUnique();
+        });
         modelBuilder.Entity<ApplicationSetting>(entity =>
         {
             entity.ToTable("applications_settings");
@@ -108,6 +119,14 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
         ArgumentNullException.ThrowIfNull(ids);
         var wanted = ids.ToList();
         return await context.Set<HostedApplication>().AsNoTracking().Where(e => wanted.Contains(e.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> BySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(slugs);
+        var wanted = slugs.ToList();
+        return await context.Set<HostedApplication>().Where(e => e.RemovedAt == null && wanted.Contains(e.Slug)).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

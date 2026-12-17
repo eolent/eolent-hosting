@@ -1198,6 +1198,12 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.Property<Guid?>("CurrentReleaseId")
                         .HasColumnType("uuid");
 
+                    b.Property<long?>("DatabaseBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("KeyRingBytes")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("MemoryMegabytes")
                         .HasColumnType("integer");
 
@@ -1460,6 +1466,48 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                             t.HasCheckConstraint("CK_applications_releases_HostImageDigest", "\"State\" NOT IN ('Built', 'Pruned') OR \"HostImageDigest\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_applications_releases_State", "\"State\" IN ('Waiting', 'Building', 'Built', 'Failed', 'Cancelled', 'Pruned')");
+                        });
+                });
+
+            modelBuilder.Entity("EolentHosting.Applications.Domain.ServerReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("LimitsMegabytes")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("MemoryFreeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MemoryTotalBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Server")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Server")
+                        .IsUnique();
+
+                    b.ToTable("applications_server_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_applications_server_reports_Memory", "\"MemoryTotalBytes\" >= 0 AND \"MemoryFreeBytes\" BETWEEN 0 AND \"MemoryTotalBytes\" AND \"LimitsMegabytes\" >= 0");
                         });
                 });
 

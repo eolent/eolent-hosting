@@ -42,6 +42,9 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<IOperatorTaskStore, EfOperatorTaskStore>();
         services.TryAddScoped<SecretText>();
         services.TryAddScoped<OperatorTaskService>();
+        services.TryAddScoped<IServerReportStore, EfServerReportStore>();
+        services.TryAddScoped<OperatorReportService>();
+        services.TryAddScoped<OperatorSourceService>();
         services.TryAddScoped<IOperatorTasks>(static provider => provider.GetRequiredService<OperatorTaskService>());
         services.TryAddScoped<DeploymentService>();
         services.TryAddScoped<RetentionService>();

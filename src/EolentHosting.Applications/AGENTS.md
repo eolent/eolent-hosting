@@ -17,7 +17,8 @@ Rules of this module:
 - **A new kind of refusal** gets a code in `UploadErrors`, a text that says what to do, and a test with a bad archive made in `Archives`.
 - **A new kind of task** is a constant in `TaskKinds`, its instructions and result in `OperatorProtocol`, and an `IOperatorTaskHandler`. The handler changes its record only; `OperatorTaskService` saves and ends what depended on it. `StartAsync` refuses with an `EolentException`, and must check again what was checked at the request.
 - **Request a task with `IOperatorTasks.RequestAsync` before the commit of the record it is for**, never after it.
-- **The operator's calls have no tenant.** `OperatorDispatcher` takes it from the task's row. The three queries across tenants are in `AcrossTenants`, return ids only, and stay the only ones.
+- **The operator's calls have no tenant.** `OperatorDispatcher` takes it from the task's row. The four queries across tenants are in `AcrossTenants`, return ids and short names only, and stay the only ones (the fourth finds whose the applications of a report are).
+- **What the operator reports** (T10, T12) changes the observed state, its time and the two sizes of an application, and the server's numbers, and nothing else; the source of a build (T11) goes only to the claim of a running build, and everything else is `404` without a reason.
 - **A log is stored only after `SecretText.CleanAsync`.**
 - `ManifestOperationsTests` needs no database; the API tests start a PostgreSQL in Docker.
 
