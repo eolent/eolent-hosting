@@ -137,3 +137,10 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **The tests of the queue** pass over a routing task (they finish it and go on) unless a test asks for it: a change of what runs now always asks the proxy for something, and those tests are about other things. `N1_a_deployed_application_asks_the_proxy...` checks that it does.
 - **Gaps carried on:** the operator does not know these kinds yet (B9b), so a routing task stays unclaimed on a server whose operator is older; a domain that is active is not looked at again (the hourly look and the return to pending after 24 hours, N3); no way for a person to choose the primary address yet.
 
+## Entry 16: step B9b (the operator half of the addresses)
+
+- **What is there:** `CaddyfileWriter` (the table into the proxy's file; every name is checked first, so no instruction can write a directive of its own, F2), `CaddyAdmin` (the proxy's admin API, **over a unix socket** so that no container of the applications' network can reach it), `DnsDomainChecker` (a host leads here when one of its A or AAAA records is an address of this server), and the two task kinds in `TaskRunner`. Each service of an application is also known in its network as `<application>-<service>`, which is how the proxy reaches it (the golden files of the renderer changed for this and were read).
+- **Settings of the operator:** `OPERATOR_PROXY_SOCKET`, `OPERATOR_SERVER_ADDRESSES` (comma separated), `OPERATOR_CONSOLE_HOST` with `OPERATOR_CONSOLE_UPSTREAM`, and `OPERATOR_ACME_EMAIL`. Without the first two a routing or check task fails with `Operator.Proxy.NotConfigured`.
+- **A choice:** the file always holds the Console's own address, and the admin socket is written into every file, because a configuration that leaves either out would take it away from the proxy.
+- **Gaps carried on:** nothing proves yet that a real Caddy takes this file (B9c does, on the server); the admin socket's file mode `0666` is safe only because the folder it is in is reachable by the operator's group alone.
+

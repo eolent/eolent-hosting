@@ -23,7 +23,9 @@ services:
         max-file: "5"
     stop_grace_period: "30s"
     networks:
-      - "app"
+      app:
+        aliases:
+          - "tickets-host"
     environment:
       "APP_CONNECTION": "${APP_CONNECTION}"
       "Authentication__Audience": "${Authentication__Audience}"
@@ -60,7 +62,9 @@ services:
         max-file: "5"
     stop_grace_period: "30s"
     networks:
-      - "app"
+      app:
+        aliases:
+          - "tickets-web"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
       interval: "15s"
@@ -96,7 +100,9 @@ services:
         max-file: "5"
     stop_grace_period: "30s"
     networks:
-      - "app"
+      app:
+        aliases:
+          - "tickets-migrate"
     environment:
       "APP_CONNECTION": "${APP_CONNECTION}"
       "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"

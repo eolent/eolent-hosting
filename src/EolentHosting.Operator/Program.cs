@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +9,7 @@ using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Engine.Komodo;
 using EolentHosting.Operator.Link;
+using EolentHosting.Operator.Proxy;
 using EolentHosting.Operator.Rendering;
 using EolentHosting.Operator.Work;
 
@@ -72,7 +75,27 @@ public static class Program
             }, databases is PostgreSqlDatabases ? databases : null, readiness);
         }
 
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
+        // The addresses (B9): the proxy's admin socket, this server's own addresses for the look at a domain, and where the Console is served. Without the socket and the addresses, routing and domain checks fail with Operator.Proxy.NotConfigured.
+        AddressSettings? addresses = null;
+        CaddyAdmin? proxyAdmin = null;
+        if (Environment.GetEnvironmentVariable("OPERATOR_PROXY_SOCKET") is { Length: > 0 } socket
+            && Environment.GetEnvironmentVariable("OPERATOR_SERVER_ADDRESSES") is { Length: > 0 } listed)
+        {
+            var own = new List<IPAddress>();
+            foreach (var text in listed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                own.Add(IPAddress.Parse(text));
+            }
+
+            proxyAdmin = new CaddyAdmin(socket);
+            var consoleRoute = Environment.GetEnvironmentVariable("OPERATOR_CONSOLE_HOST") is { Length: > 0 } consoleHost && Environment.GetEnvironmentVariable("OPERATOR_CONSOLE_UPSTREAM") is { Length: > 0 } consoleUpstream
+                ? new ConsoleRoute(consoleHost, consoleUpstream)
+                : null;
+            addresses = new AddressSettings(proxyAdmin, new DnsDomainChecker(own), consoleRoute, socket, Environment.GetEnvironmentVariable("OPERATOR_ACME_EMAIL") is { Length: > 0 } email ? email : null);
+        }
+
+        using var disposeProxyAdmin = proxyAdmin;
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder, addresses: addresses), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {

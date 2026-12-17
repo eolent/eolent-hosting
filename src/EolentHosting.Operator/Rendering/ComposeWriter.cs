@@ -18,7 +18,7 @@ internal static class ComposeWriter
         Line(text, 0, "services:");
         foreach (var service in model.Services)
         {
-            WriteService(text, service);
+            WriteService(text, service, model.Application);
         }
 
         Line(text, 0, "networks:");
@@ -62,7 +62,7 @@ internal static class ComposeWriter
         return quoted.Append('"').ToString();
     }
 
-    private static void WriteService(StringBuilder text, ServiceModel service)
+    private static void WriteService(StringBuilder text, ServiceModel service, string application)
     {
         Line(text, 1, service.Name + ":");
         Line(text, 2, "image: " + Quote(service.Image));
@@ -106,7 +106,9 @@ internal static class ComposeWriter
         Line(text, 4, "max-file: \"5\"");
         Line(text, 2, "stop_grace_period: \"30s\"");
         Line(text, 2, "networks:");
-        Line(text, 3, "- \"app\"");
+        Line(text, 3, "app:");
+        Line(text, 4, "aliases:");
+        Line(text, 5, "- " + Quote(application + "-" + service.Name));
         if (service.HealthCheck is { } check)
         {
             Line(text, 2, "healthcheck:");
