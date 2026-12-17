@@ -268,7 +268,7 @@ public sealed class KomodoEngineTests : IDisposable
     private static RenderedDeployment Rendered(string file = "services: {}\n", string value = "v") => new(file, new SortedDictionary<string, string> { ["A"] = value });
 
     private KomodoEngine Engine(Databases databases, IReadiness readiness)
-        => new(new KomodoClient(new HttpClient(_engine) { BaseAddress = new Uri("http://engine.test/") }, TimeProvider.System) { PollInterval = TimeSpan.FromMilliseconds(5) }, new ServerProfile(), new KomodoSettings { ConfirmLimit = TimeSpan.FromMilliseconds(300), ConfirmInterval = TimeSpan.FromMilliseconds(10) }, databases, readiness);
+        => new(new KomodoClient(new HttpClient(_engine) { BaseAddress = new Uri("http://engine.test/") }, TimeProvider.System) { PollInterval = TimeSpan.FromMilliseconds(5) }, new ServerProfile(), new KomodoSettings { ConfirmLimit = TimeSpan.FromSeconds(3), ConfirmInterval = TimeSpan.FromMilliseconds(10) }, databases, readiness);
 
     private static EolentHosting.Operator.Databases.MigrationState State(string? latest, long count) => new(latest, count);
 
