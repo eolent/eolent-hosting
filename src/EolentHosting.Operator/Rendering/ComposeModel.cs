@@ -8,9 +8,10 @@ namespace EolentHosting.Operator.Rendering;
 /// </summary>
 /// <param name="Project">The name of the Compose project.</param>
 /// <param name="Network">The name of the application's network.</param>
+/// <param name="NetworkIsShared">The network exists already and is shared (trial): the file only names it as external.</param>
 /// <param name="KeysVolume">The name of the volume of the key ring.</param>
 /// <param name="Services">The services, in the order of the file.</param>
-internal sealed record ComposeModel(string Project, string Network, string KeysVolume, IReadOnlyList<ServiceModel> Services);
+internal sealed record ComposeModel(string Project, string Network, bool NetworkIsShared, string KeysVolume, IReadOnlyList<ServiceModel> Services);
 
 /// <summary>One service with the limits of A7. Every one of them is written for every service, so a service without a limit cannot exist.</summary>
 /// <param name="Name">The name of the service.</param>

@@ -55,6 +55,16 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void F7_a_shared_network_of_the_trial_is_named_as_an_external_one_and_without_it_each_application_has_its_own()
+    {
+        var shared = ComposeRenderer.Render(Oidc(), new ServerProfile(sharedNetwork: "eolent-apps")).ComposeFile;
+        Assert.Contains("name: \"eolent-apps\"\n    external: true", shared, StringComparison.Ordinal);
+        var own = ComposeRenderer.Render(Oidc(), Server).ComposeFile;
+        Assert.DoesNotContain("external", own, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => new ServerProfile(sharedNetwork: "bad name; x"));
+    }
+
+    [Fact]
     public void F1_the_same_instructions_give_the_same_file_in_any_order()
     {
         var first = ComposeRenderer.Render(Oidc(), Server);

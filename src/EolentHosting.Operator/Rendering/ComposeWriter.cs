@@ -24,6 +24,11 @@ internal static class ComposeWriter
         Line(text, 0, "networks:");
         Line(text, 1, "app:");
         Line(text, 2, "name: " + Quote(model.Network));
+        if (model.NetworkIsShared)
+        {
+            Line(text, 2, "external: true");
+        }
+
         Line(text, 0, "volumes:");
         Line(text, 1, "keys:");
         Line(text, 2, "name: " + Quote(model.KeysVolume));

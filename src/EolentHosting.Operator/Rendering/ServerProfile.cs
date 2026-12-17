@@ -10,8 +10,9 @@ public sealed partial class ServerProfile
     /// <param name="imageRepositoryPrefix">The first part of the name of every image on this server, for example <c>eolent-app</c>. Letters, digits, and the separators <c>.</c>, <c>_</c>, <c>-</c> and <c>/</c>, all in lower case.</param>
     /// <param name="databaseHost">The name that the applications' containers use for the shared PostgreSQL on their own network.</param>
     /// <param name="databasePort">Its port.</param>
+    /// <param name="sharedNetwork">Trial setting: the name of ONE existing network that every application joins, with the shared PostgreSQL on it (the applications can then reach each other's ports; their databases stay separate). Without it each application has its own network, which is what the PRD wants (F7).</param>
     /// <exception cref="ArgumentException">A value is not one that the renderer may write.</exception>
-    public ServerProfile(string imageRepositoryPrefix = "eolent-app", string databaseHost = "postgres", int databasePort = 5432)
+    public ServerProfile(string imageRepositoryPrefix = "eolent-app", string databaseHost = "postgres", int databasePort = 5432, string? sharedNetwork = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(imageRepositoryPrefix);
         ArgumentException.ThrowIfNullOrEmpty(databaseHost);
@@ -27,6 +28,12 @@ public sealed partial class ServerProfile
 
         ArgumentOutOfRangeException.ThrowIfLessThan(databasePort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(databasePort, 65535);
+        if (sharedNetwork is not null && !HostNamePattern().IsMatch(sharedNetwork))
+        {
+            throw new ArgumentException("The name of the shared network is not a name the renderer may write.", nameof(sharedNetwork));
+        }
+
+        SharedNetwork = sharedNetwork;
         ImageRepositoryPrefix = imageRepositoryPrefix;
         DatabaseHost = databaseHost;
         DatabasePort = databasePort;
@@ -40,6 +47,9 @@ public sealed partial class ServerProfile
 
     /// <summary>Its port.</summary>
     public int DatabasePort { get; }
+
+    /// <summary>The one network of all applications (trial), or null for a network of each own.</summary>
+    public string? SharedNetwork { get; }
 
     [GeneratedRegex(@"^[a-z0-9]+([._/-][a-z0-9]+)*\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ImagePrefixPattern();
