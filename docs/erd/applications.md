@@ -180,11 +180,11 @@ Instructions and secrets are never stored here (T4). Finished tasks are deleted 
 
 ### ServerReport
 
-One row per server, replaced by each newer report (T12). Added in step B6b1.
+One row per server and tenant, replaced by each newer report (T12): it is written in the tenant of each application of the report and in the built-in tenant of a single deployment. Added in step B6b1.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| `server` | text(50) | no | Primary key. Always `main` here |
+| `server` | text(50) | no | Unique with the tenant. Always `main` here |
 | `reportedAt` | timestamp | no | The operator's own time in the report. A report of an older time than this is ignored |
 | `memoryTotalBytes` | bigint | no | The server's memory |
 | `memoryFreeBytes` | bigint | no | |

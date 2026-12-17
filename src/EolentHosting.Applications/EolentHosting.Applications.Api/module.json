@@ -100,6 +100,11 @@
       "name": "OperatorTask",
       "tenancy": "tenantScoped",
       "auditing": false
+    },
+    {
+      "name": "ServerReport",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "operations": [
@@ -345,6 +350,15 @@
       "permission": "Applications.Applications.Read",
       "tenancy": "tenantScoped",
       "entity": "SourceUpload"
+    },
+    {
+      "operationId": "applicationsServerGet",
+      "method": "GET",
+      "path": "/api/v1/server",
+      "description": "The server as the operator last reported it: its memory next to the sum of the limits of what runs (a warning when the limits are more), and when it was reported. Not found until the first report.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "ServerReport"
     }
   ],
   "settings": [

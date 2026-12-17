@@ -87,6 +87,9 @@ public sealed class FolderUploadFiles(IConfiguration configuration) : IUploadFil
     }
 
     /// <inheritdoc />
+    public Stream OpenRead(Guid uploadId) => new FileStream(Of(uploadId), new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Options = FileOptions.Asynchronous | FileOptions.SequentialScan });
+
+    /// <inheritdoc />
     public bool Exists(Guid uploadId) => File.Exists(Of(uploadId));
 
     /// <inheritdoc />
