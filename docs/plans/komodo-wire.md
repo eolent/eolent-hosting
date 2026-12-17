@@ -26,4 +26,5 @@ Checked on 2026-12-17 against a Komodo 2.4.0 started for the purpose (Core, Peri
 1. The wire is simple enough for a client of our own with a recorded request and answer per call (one JSON file each, from this check).
 2. B7b is two steps: **B7b1** (the client, build, start, stop, prune, observe) and **B7b2** (deploy: migration step, the migration read before and after through the database, confirm through `/health/ready`, restore).
 3. The digest comes from the build log (above); the key and secret and the server's own builder are checked in B7c.
-4. Confirm needs a way from the operator to the application's `/health/ready`. It is a setting of the operator (an address with the container's name in it) that B7c fills, because it depends on where the operator runs.
+4. **Deleting an image** (`DeleteImage {server, name}`) removes one tag. `ListDockerImages {server}` shows one name per image although it has several tags, and it is a cache that is some seconds old. So the adapter does not read the tags from the list: it takes the releases the list names and deletes the three tags the build gave each (`:R`, `:R.0`, `:R.0.0`) and `:latest`.
+5. Confirm needs a way from the operator to the application's `/health/ready`. It is a setting of the operator (an address with the container's name in it) that B7c fills, because it depends on where the operator runs.
