@@ -92,6 +92,11 @@ public sealed class CaddyAdmin : IProxy, IDisposable
         {
             throw new ProxyException("The proxy could not be reached through its admin socket.", exception);
         }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The client's own timeout, not a stop of the operator: it is the proxy that did not answer.
+            throw new ProxyException("The proxy did not answer through its admin socket in time.", exception);
+        }
     }
 
     /// <inheritdoc/>
