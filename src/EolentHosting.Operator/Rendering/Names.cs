@@ -60,6 +60,10 @@ public static partial class Names
         "POSTGRES_", "COMPOSE_", "ASPNETCORE_", "DOTNET_", "VITE_", "LD_", "ConnectionStrings__", "Eolent__DataProtection__", "Identity__Bootstrap__TenantAdministrators__",
     ];
 
+    /// <summary>The name of the volume that holds an application's key ring. The file names it itself, so it does not begin with the name of the stack.</summary>
+    /// <param name="application">The application's short name.</param>
+    public static string KeysVolume(string application) => "eolent-" + application + "-keys";
+
     /// <summary>2 to 40 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen; not <c>xn--</c>.</summary>
     public static bool IsApplication(string? text)
         => text is { Length: >= 2 and <= MaxApplicationLength }

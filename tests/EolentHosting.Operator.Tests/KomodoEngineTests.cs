@@ -147,7 +147,16 @@ public sealed class KomodoEngineTests : IDisposable
         _engine.Images.AddRange(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:6.0.0", "eolent-app/tickets-web:6", "eolent-app/tickets-host:latest", "eolent-app/other-host:5", "eolent-app/tickets-admin-host:5", "eolent-app/tickets-admin-web:latest", "postgres:18", "eolent-app/tickets-host@sha256:abc"]);
         _engine.Update("DeleteImage", success: true, string.Empty);
         await _adapter.PruneAsync(new PruneInstructions("tickets", [6]), default);
-        Assert.Equal(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:5.0.0", "eolent-app/tickets-host:latest", "eolent-app/tickets-web:latest"], _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!).ToArray());
+        Assert.Equal(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:latest"], _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!).ToArray());
+    }
+
+    [Fact]
+    public async Task R4_an_image_with_several_tags_is_judged_tag_by_tag_the_way_the_first_real_server_listed_it()
+    {
+        _engine.ImageTags.Add(["eolent-app/tickets-host:8", "eolent-app/tickets-host:8.0", "eolent-app/tickets-host:9", "eolent-app/tickets-host:9.0.0"]);
+        _engine.Update("DeleteImage", success: true, string.Empty);
+        await _adapter.PruneAsync(new PruneInstructions("tickets", [9]), default);
+        Assert.Equal(["eolent-app/tickets-host:8", "eolent-app/tickets-host:8.0"], _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!).ToArray());
     }
 
     [Fact]
@@ -159,6 +168,8 @@ public sealed class KomodoEngineTests : IDisposable
         _engine.Stacks["app-tickets-admin"] = [("running", "healthy", "1MiB / 64MiB")];
         _engine.Volumes.AddRange(["app-tickets_keys", "app-tickets_uploads", "app-tickets-admin_keys", "unrelated"]);
         _engine.Images.AddRange(["eolent-app/tickets-host:5", "eolent-app/tickets-host:6.0.0", "eolent-app/tickets-host:latest", "eolent-app/tickets-web:6", "eolent-app/tickets-admin-host:5"]);
+        _engine.Volumes.Add("eolent-tickets-keys");
+        _engine.Volumes.Add("eolent-tickets-admin-keys");
         foreach (var request in new[] { "DestroyStack", "DeleteVolume", "DeleteImage" })
         {
             _engine.Update(request, success: true, string.Empty);
@@ -168,10 +179,10 @@ public sealed class KomodoEngineTests : IDisposable
 
         Assert.Equal(["tickets"], databases.Dropped);
         Assert.Equal(["app-tickets"], _engine.Requests.Where(static r => r.Name == "execute DestroyStack").Select(static r => (string)r.Body["stack"]!).ToArray());
-        Assert.Equal(["app-tickets_keys", "app-tickets_uploads"], _engine.Requests.Where(static r => r.Name == "execute DeleteVolume").Select(static r => (string)r.Body["name"]!).ToArray());
+        Assert.Equal(["app-tickets_keys", "app-tickets_uploads", "eolent-tickets-keys"], _engine.Requests.Where(static r => r.Name == "execute DeleteVolume").Select(static r => (string)r.Body["name"]!).ToArray());
         Assert.Equal(["app-tickets"], _engine.Requests.Where(static r => r.Name == "write DeleteStack").Select(static r => (string)r.Body["id"]!).ToArray());
         Assert.DoesNotContain(_engine.Requests.Where(static r => r.Name == "execute DeleteImage"), static r => ((string)r.Body["name"]!).Contains("admin", StringComparison.Ordinal));
-        Assert.Contains("eolent-app/tickets-host:6", _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!));
+        Assert.Contains("eolent-app/tickets-host:6.0.0", _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!));
         Assert.Contains("app-tickets-admin", _engine.Stacks.Keys);
     }
 
@@ -406,6 +417,8 @@ public sealed class KomodoEngineTests : IDisposable
 
         public List<string> Images { get; } = [];
 
+        public List<string[]> ImageTags { get; } = [];
+
         public List<string> Volumes { get; } = [];
 
         public Dictionary<string, (string State, string Health, string Memory)[]> Stacks { get; } = [];
@@ -462,7 +475,7 @@ public sealed class KomodoEngineTests : IDisposable
                     _ = Stacks.Remove((string)body["id"]!);
                     return new JsonObject { ["name"] = (string)body["id"]! };
                 case "ListDockerImages":
-                    return new JsonArray([.. Images.Select(static i => (JsonNode)new JsonObject { ["name"] = i })]);
+                    return new JsonArray([.. Images.Select(static i => (JsonNode)new JsonObject { ["name"] = i, ["tags"] = new JsonArray(i) }), .. ImageTags.Select(static t => (JsonNode)new JsonObject { ["name"] = t[0], ["tags"] = new JsonArray([.. t.Select(static x => (JsonNode)JsonValue.Create(x)!)]) })]);
                 case "ListStacks":
                     return new JsonArray([.. Stacks.Keys.Concat(Configs.Keys).Distinct().Select(static n => (JsonNode)new JsonObject { ["name"] = n })]);
                 case "ListStackServices":

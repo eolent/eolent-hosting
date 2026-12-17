@@ -84,7 +84,7 @@ public static class ComposeRenderer
                     "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"));
         }
 
-        var model = new ComposeModel("eolent-" + application, server.SharedNetwork ?? "eolent-" + application, server.SharedNetwork is not null, "eolent-" + application + "-keys", services);
+        var model = new ComposeModel("eolent-" + application, server.SharedNetwork ?? "eolent-" + application, server.SharedNetwork is not null, Names.KeysVolume(application), services);
         return new RenderedDeployment(ComposeWriter.Write(model), environment);
     }
 
