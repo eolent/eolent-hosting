@@ -190,18 +190,24 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
         var known = await client.CallAsync("read", "ListStacks", [], cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
         if (known.Any(k => k?["name"]?.GetValue<string>() == stack))
         {
-            // The containers and the network first, then the volumes that the project made, then the stack itself, so that the name can be used again.
+            // The containers and the network first.
             await ChangeAsync("DestroyStack", instructions.Application, cancellationToken).ConfigureAwait(false);
-            var volumes = await client.CallAsync("read", "ListDockerVolumes", new JsonObject { ["server"] = settings.Server }, cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
-            foreach (var name in volumes.Select(static v => v?["name"]?.GetValue<string>()).OfType<string>().Where(n => n.StartsWith(stack + "_", StringComparison.Ordinal)))
-            {
-                var deleted = await client.RunAsync("DeleteVolume", new JsonObject { ["server"] = settings.Server, ["name"] = name }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
-                if (!deleted.Success)
-                {
-                    throw new EngineException(EngineException.DefaultCode, deleted.Text);
-                }
-            }
+        }
 
+        // Then the volumes that the project made, also when a first attempt already deleted the stack and failed later.
+        var volumes = await client.CallAsync("read", "ListDockerVolumes", new JsonObject { ["server"] = settings.Server }, cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
+        foreach (var name in volumes.Select(static v => v?["name"]?.GetValue<string>()).OfType<string>().Where(n => n.StartsWith(stack + "_", StringComparison.Ordinal)))
+        {
+            var deleted = await client.RunAsync("DeleteVolume", new JsonObject { ["server"] = settings.Server, ["name"] = name }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
+            if (!deleted.Success)
+            {
+                throw new EngineException(EngineException.DefaultCode, deleted.Text);
+            }
+        }
+
+        // The stack itself last, so that the name can be used again.
+        if (known.Any(k => k?["name"]?.GetValue<string>() == stack))
+        {
             _ = await client.CallAsync("write", "DeleteStack", new JsonObject { ["id"] = stack }, cancellationToken).ConfigureAwait(false);
         }
 

@@ -127,7 +127,13 @@ public sealed class DeploymentService(
             throw new EolentValidationException([ValidationItem.Invalid("/name")]);
         }
 
-        if (application.IsRemoved)
+        // Finished means RemovedAt: a removal that failed is asked for again by the same request, once no removal is open.
+        if (application.RemovedAt is not null)
+        {
+            return;
+        }
+
+        if ((await tasks.OpenForAsync([application.Id], cancellationToken).ConfigureAwait(false)).Any(static t => t.Kind == TaskKinds.Remove))
         {
             return;
         }

@@ -534,6 +534,21 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A5_a_removal_that_failed_is_asked_for_again_by_the_same_request()
+    {
+        var path = await ApplicationAsync("tickets");
+        await DeployAsync(path);
+        await RunAsync();
+        await PostAsync(path + "/actions/remove", new { name = "tickets" });
+        Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(await NextAsync(TaskKinds.Remove), "Failed", failureCode: "Operator.Engine.Failed")).Status);
+        Assert.Null(await ClaimAsync());
+
+        Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(path + "/actions/remove", new { name = "tickets" })).Status);
+        await DoneAsync(await NextAsync(TaskKinds.Remove));
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
+    }
+
+    [Fact]
     public async Task A4_an_application_is_stopped_and_started_and_the_tasks_show_it()
     {
         var path = await ApplicationAsync("tickets");
