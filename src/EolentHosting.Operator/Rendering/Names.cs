@@ -44,6 +44,9 @@ public static partial class Names
     /// <summary>The outside origins that the policy of the web container allows. Only the web container reads it.</summary>
     public const string WebConnectOrigins = "WEB_CONNECT_ORIGINS";
 
+    /// <summary>The names that are settings and never secrets: they are not secret (they are in the files of the web project or in the web container), and a secret of this name would reach places that a secret must not.</summary>
+    public static readonly IReadOnlyList<string> SettingsOnly = [Authority, Audience, WebClientId, WebScope, AdministratorEmail, WebConnectOrigins];
+
     /// <summary>The names that people cannot set (C4), exactly.</summary>
     public static readonly IReadOnlyList<string> ReservedNames =
     [

@@ -353,6 +353,31 @@ public sealed class RendererTests
         Assert.Equal("Host=postgres;Port=5432;Username=app_tickets;Password=pw-of-the-database;Database=app_tickets", ComposeRenderer.Render(Oidc(), Server).Environment["APP_CONNECTION"]);
     }
 
+    [Theory]
+    [InlineData("AUTHENTICATION_AUTHORITY")]
+    [InlineData("authentication_audience")]
+    [InlineData("WEB_CLIENT_ID")]
+    [InlineData("WEB_SCOPE")]
+    [InlineData("ADMINISTRATOR_EMAIL")]
+    [InlineData("WEB_CONNECT_ORIGINS")]
+    public void F6_a_setting_that_is_not_secret_is_refused_as_a_secret_also_when_it_is_missing_as_a_setting(string name)
+    {
+        var settings = OidcSettings();
+        settings.Remove(name.ToUpperInvariant());
+        Refused("/secrets/" + name, Oidc(settings: settings, secrets: new Dictionary<string, string>(Secrets()) { [name] = "x" }));
+    }
+
+    [Fact]
+    public void F6_the_signing_key_reaches_only_an_application_with_its_own_accounts()
+    {
+        Assert.Equal("signing-key-value", ComposeRenderer.Render(Own(), Server).Environment["Tokens__SigningKey"]);
+        var left = Oidc(secrets: new Dictionary<string, string>(Secrets()) { ["TOKENS_SIGNINGKEY"] = "left-over-key" });
+        var rendered = ComposeRenderer.Render(left, Server);
+        Assert.DoesNotContain("Tokens__SigningKey", rendered.Environment.Keys);
+        Assert.DoesNotContain("left-over-key", rendered.Environment.Values);
+        Assert.DoesNotContain("TOKENS_SIGNINGKEY", rendered.Environment.Keys);
+    }
+
     [Fact]
     public void F6_a_setting_for_the_web_container_is_ignored_when_there_is_no_web_image()
     {

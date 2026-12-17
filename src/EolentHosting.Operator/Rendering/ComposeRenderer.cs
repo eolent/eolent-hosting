@@ -109,6 +109,7 @@ public static class ComposeRenderer
                 var field = (secret ? "/secrets/" : "/settings/") + (Names.IsValueName(name) ? name : "(name)");
                 var generated = secret && name is Names.DatabasePassword or Names.TokenSigningKey;
                 Check(Names.IsValueName(name) && (generated || !Names.IsReserved(name)), field);
+                Check(!(secret && Names.SettingsOnly.Contains(name, StringComparer.OrdinalIgnoreCase)), field);
                 Check(value is { Length: <= Names.MaxValueLength } && !value.Any(char.IsControl), field);
                 Check(values.TryAdd(name, value), field);
             }
@@ -134,7 +135,13 @@ public static class ComposeRenderer
         Map(values, host, Names.Authority, "Authentication__Authority");
         Map(values, host, Names.Audience, "Authentication__Audience");
         Map(values, host, Names.AdministratorEmail, "Identity__Bootstrap__TenantAdministrators__0");
-        Map(values, host, Names.TokenSigningKey, "Tokens__SigningKey");
+
+        // Only an application with its own accounts signs tokens; a key left over from before a change of the mode is not given to one that has none.
+        if (instructions.SignInMode == "Own")
+        {
+            Map(values, host, Names.TokenSigningKey, "Tokens__SigningKey");
+        }
+
         string[] notForTheHost = [Names.Authority, Names.Audience, Names.AdministratorEmail, Names.TokenSigningKey, Names.DatabasePassword, Names.WebClientId, Names.WebScope, Names.WebConnectOrigins];
         foreach (var (name, value) in values.Where(v => !notForTheHost.Contains(v.Key, StringComparer.OrdinalIgnoreCase)))
         {

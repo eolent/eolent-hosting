@@ -52,6 +52,11 @@ public sealed class ArchitectureTests
         var operatorReferences = References(Path.Combine(Root, "src", "EolentHosting.Operator", "EolentHosting.Operator.csproj"));
         problems.AddRange(operatorReferences.Where(static r => r != "EolentHosting.Applications.Contracts").Select(static r => $"EolentHosting.Operator references {r}"));
         Assert.Contains("EolentHosting.Applications.Contracts", operatorReferences);
+
+        // Listed as a host, the operator escapes the rules of a module's own projects (they would let it reference only the layers of a module). So what they would have checked is checked here:
+        // it uses no package of Eolent either, and it is the Contracts it references and no module's package, Domain or Infrastructure.
+        var packages = System.Xml.Linq.XDocument.Load(Path.Combine(Root, "src", "EolentHosting.Operator", "EolentHosting.Operator.csproj")).Descendants("PackageReference").Select(static e => (string?)e.Attribute("Include") ?? string.Empty);
+        problems.AddRange(packages.Where(static p => p.StartsWith("Eolent", StringComparison.OrdinalIgnoreCase)).Select(static p => $"EolentHosting.Operator references the package {p}"));
         foreach (var project in Directory.GetFiles(Path.Combine(Root, "src"), "*.csproj", SearchOption.AllDirectories).Where(static p => !p.Contains("EolentHosting.Operator", StringComparison.Ordinal)))
         {
             problems.AddRange(References(project).Where(static r => r == "EolentHosting.Operator").Select(_ => $"{Path.GetFileNameWithoutExtension(project)} references EolentHosting.Operator"));
