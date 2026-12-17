@@ -46,8 +46,7 @@ public static class Program
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);
 
-        // The real engine is the next step (B7); until then every change fails with a code that says so.
-        // The engine: its address, and the variables that hold the key and the secret of its API. Without an address every change fails with Operator.Engine.NotConfigured.
+        // The engine: its address, and the variables that hold the key and the secret of its API. Without an address, a key or a secret every change fails with Operator.Engine.NotConfigured; with them the build, start, stop, prune and observe work, and a deployment is the next step (B7b2).
         using var engineHttp = new System.Net.Http.HttpClient();
         IEngine engine = new NoEngine();
         if (Environment.GetEnvironmentVariable("OPERATOR_KOMODO_URL") is { Length: > 0 } engineUrl
