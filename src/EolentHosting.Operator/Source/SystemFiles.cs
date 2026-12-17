@@ -19,7 +19,7 @@ public static class SystemFiles
     /// <summary>Writes the system's files into the unpacked source.</summary>
     /// <param name="source">The folder of the unpacked upload.</param>
     /// <returns>The paths, in the upload's own form, of the files it had and the system did not use or changed; sorted.</returns>
-    /// <exception cref="SourceRefusedException">There is not exactly one host project (<c>*.Host.csproj</c> under <c>src</c>).</exception>
+    /// <exception cref="SourceRefusedException">There is not exactly one host project (<c>*.Host.csproj</c> in <c>src</c> or in a folder below it, at most two levels down: <c>src/X.Host</c> or <c>src/X/X.Host</c>).</exception>
     public static IReadOnlyList<string> Apply(string source)
     {
         ArgumentException.ThrowIfNullOrEmpty(source);
