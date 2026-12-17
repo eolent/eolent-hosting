@@ -27,12 +27,17 @@ public interface IServerReportStore
 /// <summary>What the operator reports every 15 seconds (T10, T12): the observed state is changed by nothing else.</summary>
 public sealed class OperatorReportService(IHostedApplicationStore applications, IServerReportStore reports, IUnitOfWork unit, IIdGenerator ids, TimeProvider time)
 {
+    /// <summary>How far ahead of this clock the operator's time may be: a report from the future would be kept and every later one ignored (T12).</summary>
+    public static readonly TimeSpan ClockMargin = TimeSpan.FromMinutes(5);
+
     /// <summary>The most applications in one report.</summary>
     public const int MaxApplications = 1000;
 
     /// <summary>Refuses a report that is not well formed (T12), before anything is looked up.</summary>
+    /// <param name="request">The report.</param>
+    /// <param name="now">This clock's time.</param>
     /// <exception cref="EolentValidationException">The first problems.</exception>
-    public static void Validate(ServerReportRequest request)
+    public static void Validate(ServerReportRequest request, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(request);
         var items = new List<ValidationItem>();
@@ -48,6 +53,10 @@ public sealed class OperatorReportService(IHostedApplicationStore applications, 
         if (request.ReportedAt is null)
         {
             items.Add(ValidationItem.Required("/reportedAt"));
+        }
+        else if (request.ReportedAt > now + ClockMargin)
+        {
+            items.Add(ValidationItem.Invalid("/reportedAt"));
         }
 
         if (request.MemoryTotalBytes is not >= 0)
@@ -84,9 +93,13 @@ public sealed class OperatorReportService(IHostedApplicationStore applications, 
                 {
                     items.Add(ValidationItem.Invalid($"/applications/{i}/state"));
                 }
-                else if (one.DatabaseBytes is < 0 || one.KeyRingBytes is < 0)
+                else if (one.DatabaseBytes is < 0)
                 {
                     items.Add(ValidationItem.Invalid($"/applications/{i}/databaseBytes"));
+                }
+                else if (one.KeyRingBytes is < 0)
+                {
+                    items.Add(ValidationItem.Invalid($"/applications/{i}/keyRingBytes"));
                 }
             }
         }

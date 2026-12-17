@@ -94,7 +94,7 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
     }
 
     private static object Report(object[] applications, DateTimeOffset? at = null, long total = 8_000_000_000, long free = 3_000_000_000, int limits = 1024)
-        => new { server = "main", reportedAt = at ?? DateTimeOffset.Parse("2026-12-17T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture), memoryTotalBytes = total, memoryFreeBytes = free, limitsMegabytes = limits, applications };
+        => new { server = "main", reportedAt = at ?? DateTimeOffset.Parse("2026-12-15T11:00:00Z", System.Globalization.CultureInfo.InvariantCulture), memoryTotalBytes = total, memoryFreeBytes = free, limitsMegabytes = limits, applications };
 
     private static object One(string slug, string state = "Running", long? database = 1000, long? keys = 10) => new { application = slug, state, databaseBytes = database, keyRingBytes = keys };
 
@@ -177,7 +177,7 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
         Assert.Empty(answer.GetProperty("unknown").EnumerateArray());
         var application = await GetAsync(path);
         Assert.Equal(("Running", 123_456, 789), (application.GetProperty("observedState").GetString(), application.GetProperty("databaseBytes").GetInt64(), application.GetProperty("keyRingBytes").GetInt64()));
-        Assert.Equal(DateTimeOffset.Parse("2026-12-17T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture), application.GetProperty("observedAt").GetDateTimeOffset());
+        Assert.Equal(DateTimeOffset.Parse("2026-12-15T11:00:00Z", System.Globalization.CultureInfo.InvariantCulture), application.GetProperty("observedAt").GetDateTimeOffset());
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
         var server = await GetAsync("/api/v1/server");
         Assert.Equal(("main", 2_000_000_000, 500_000_000, 1024, false), (server.GetProperty("server").GetString(), server.GetProperty("memoryTotalBytes").GetInt64(), server.GetProperty("memoryFreeBytes").GetInt64(), server.GetProperty("limitsMegabytes").GetInt32(), server.GetProperty("limitsExceedMemory").GetBoolean()));
 
-        Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets")], at: DateTimeOffset.Parse("2026-12-17T10:00:15Z", System.Globalization.CultureInfo.InvariantCulture), total: 2_000_000_000, free: 500_000_000, limits: 4096))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets")], at: DateTimeOffset.Parse("2026-12-15T11:00:15Z", System.Globalization.CultureInfo.InvariantCulture), total: 2_000_000_000, free: 500_000_000, limits: 4096))).Status);
         Assert.True((await GetAsync("/api/v1/server")).GetProperty("limitsExceedMemory").GetBoolean());
     }
 
@@ -208,7 +208,7 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
     public async Task T12_a_report_that_is_not_newer_than_the_last_one_changes_nothing()
     {
         var path = await ApplicationAsync("tickets");
-        var later = DateTimeOffset.Parse("2026-12-17T10:00:30Z", System.Globalization.CultureInfo.InvariantCulture);
+        var later = DateTimeOffset.Parse("2026-12-15T11:00:30Z", System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets", "Running")], later))).Status);
         Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets", "Stopped")], later.AddSeconds(-15)))).Status);
         Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets", "Stopped")], later))).Status);
@@ -229,17 +229,18 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
 
     public static TheoryData<object> BadReports() => new()
     {
-        new { server = "", reportedAt = "2026-12-17T10:00:00Z", memoryTotalBytes = 1, memoryFreeBytes = 1, limitsMegabytes = 1, applications = Array.Empty<object>() },
+        new { server = "", reportedAt = "2026-12-15T11:00:00Z", memoryTotalBytes = 1, memoryFreeBytes = 1, limitsMegabytes = 1, applications = Array.Empty<object>() },
         new { server = "main", memoryTotalBytes = 1, memoryFreeBytes = 1, limitsMegabytes = 1, applications = Array.Empty<object>() },
-        new { server = "main", reportedAt = "2026-12-17T10:00:00Z", memoryTotalBytes = -1, memoryFreeBytes = 0, limitsMegabytes = 1, applications = Array.Empty<object>() },
-        new { server = "main", reportedAt = "2026-12-17T10:00:00Z", memoryTotalBytes = 100, memoryFreeBytes = 101, limitsMegabytes = 1, applications = Array.Empty<object>() },
-        new { server = "main", reportedAt = "2026-12-17T10:00:00Z", memoryTotalBytes = 100, memoryFreeBytes = 1, limitsMegabytes = -5, applications = Array.Empty<object>() },
+        new { server = "main", reportedAt = "2026-12-15T11:00:00Z", memoryTotalBytes = -1, memoryFreeBytes = 0, limitsMegabytes = 1, applications = Array.Empty<object>() },
+        new { server = "main", reportedAt = "2026-12-15T11:00:00Z", memoryTotalBytes = 100, memoryFreeBytes = 101, limitsMegabytes = 1, applications = Array.Empty<object>() },
+        new { server = "main", reportedAt = "2026-12-15T11:00:00Z", memoryTotalBytes = 100, memoryFreeBytes = 1, limitsMegabytes = -5, applications = Array.Empty<object>() },
         Report([One("tickets", "Exploded")]),
         Report([One("tickets", "none-of-the-set")]),
         Report([One("Tickets")]),
         Report([One("tickets"), One("tickets")]),
         Report([One("tickets", database: -1)]),
         Report([One("tickets", keys: -1)]),
+        Report([One("tickets")], at: DateTimeOffset.UtcNow.AddHours(1)),
         Report([new { application = "tickets" }]),
     };
 
@@ -252,6 +253,25 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.BadRequest, "Eolent.Validation"), (status, body.GetProperty("code").GetString()));
         Assert.Equal("None", (await GetAsync(path)).GetProperty("observedState").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(_admin, HttpMethod.Get, "/api/v1/server")).Status);
+    }
+
+    [Fact]
+    public async Task T12_each_size_is_refused_at_its_own_field()
+    {
+        _ = await ApplicationAsync("tickets");
+        var (_, database) = await ReportAsync(Report([One("tickets", database: -1)]));
+        var (_, keys) = await ReportAsync(Report([One("tickets", keys: -1)]));
+        Assert.Contains("/applications/0/databaseBytes", database.ToString(), StringComparison.Ordinal);
+        Assert.Contains("/applications/0/keyRingBytes", keys.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task T12_a_report_from_a_clock_that_is_a_little_ahead_is_taken_and_one_far_ahead_does_not_freeze_the_state()
+    {
+        var path = await ApplicationAsync("tickets");
+        Assert.Equal(HttpStatusCode.OK, (await ReportAsync(Report([One("tickets", "Running")], _host.Clock.GetUtcNow().AddMinutes(2)))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ReportAsync(Report([One("tickets", "Stopped")], _host.Clock.GetUtcNow().AddDays(30)))).Status);
+        Assert.Equal("Running", (await GetAsync(path)).GetProperty("observedState").GetString());
     }
 
     [Fact]
