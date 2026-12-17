@@ -43,6 +43,7 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
     public async Task<TaskOutcome> RunAsync(ClaimedTask task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
+        // A build has no secret to scrub: BuildInstructions has no field for one, the engine gets none and skips its own stored variables (R1, the trial). Only a deployment carries secrets, and its scrubber replaces this one below.
         var scrubber = new Scrubber(null);
         try
         {
