@@ -194,6 +194,50 @@ public sealed class OperatorReportTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task T15_A8_the_answer_names_the_databases_over_their_limit_and_those_at_eighty_percent()
+    {
+        foreach (var slug in new[] { "small", "near", "over", "fine" })
+        {
+            var (created, _) = await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = slug, slug, databaseMegabytes = 100 });
+            Assert.Equal(HttpStatusCode.Created, created);
+        }
+
+        const long Mb = 1024 * 1024;
+        var (status, answer) = await ReportAsync(Report([One("small", database: 10 * Mb), One("near", database: 80 * Mb), One("over", database: 101 * Mb), One("fine", database: 79 * Mb)]));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(["over"], answer.GetProperty("readOnly").EnumerateArray().Select(static e => e.GetString()!).ToArray());
+        Assert.Equal(["near"], answer.GetProperty("warning").EnumerateArray().Select(static e => e.GetString()!).ToArray());
+    }
+
+    [Fact]
+    public async Task T15_a_raised_limit_takes_the_application_out_of_the_read_only_list_at_the_next_report()
+    {
+        const long Mb = 1024 * 1024;
+        var (_, created) = await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "big", slug = "big", databaseMegabytes = 100 });
+        var path = "/api/v1/applications/" + created.GetProperty("id").GetString();
+        var (_, first) = await ReportAsync(Report([One("big", database: 150 * Mb)]));
+        Assert.Single(first.GetProperty("readOnly").EnumerateArray());
+
+        using var read = await _admin.GetAsync(new Uri(path, UriKind.Relative));
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, new Uri(path, UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { databaseMegabytes = 1000 }) };
+        patch.Headers.TryAddWithoutValidation("If-Match", read.Headers.ETag!.ToString());
+        using var changed = await _admin.SendAsync(patch);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var (_, second) = await ReportAsync(Report([One("big", database: 150 * Mb)], _host.Clock.GetUtcNow().AddSeconds(15)));
+        Assert.Empty(second.GetProperty("readOnly").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(1_048_577)]
+    public async Task A8_a_limit_outside_its_bounds_is_refused(int megabytes)
+    {
+        var (status, _) = await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "x", slug = "x", databaseMegabytes = megabytes });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+    }
+
+    [Fact]
     public async Task T12_an_unknown_application_is_named_and_ignored_and_the_rest_is_kept()
     {
         var path = await ApplicationAsync("tickets");

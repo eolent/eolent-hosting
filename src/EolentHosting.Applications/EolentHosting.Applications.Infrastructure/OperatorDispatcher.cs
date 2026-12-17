@@ -112,7 +112,7 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken)
+    public async Task<ServerReportAnswer> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken)
     {
         OperatorReportService.Validate(report, time.GetUtcNow());
         var slugs = (report.Applications ?? []).Select(static a => a.Application!).ToList();
@@ -130,14 +130,17 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
             tenants.Add(builtIn);
         }
 
+        List<string> readOnly = [], warning = [];
         foreach (var id in tenants)
         {
             using var tenant = InTenant(id);
-            await ConflictRetry.RunAsync(scopes, (services, token) => services.GetRequiredService<OperatorReportService>().ApplyAsync(report, token), cancellationToken: cancellationToken).ConfigureAwait(false);
+            var (over, near) = await ConflictRetry.RunAsync(scopes, (services, token) => services.GetRequiredService<OperatorReportService>().ApplyAsync(report, token), cancellationToken: cancellationToken).ConfigureAwait(false);
+            readOnly.AddRange(over);
+            warning.AddRange(near);
         }
 
         var known = owners.Select(static o => o.Slug).ToHashSet(StringComparer.Ordinal);
-        return [.. slugs.Where(s => !known.Contains(s))];
+        return new ServerReportAnswer([.. slugs.Where(s => !known.Contains(s))], readOnly, warning);
     }
 
     /// <inheritdoc />

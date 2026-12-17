@@ -57,6 +57,7 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
             Name = request.Name,
             Slug = request.Slug,
             MemoryMegabytes = request.MemoryMegabytes ?? await _settings.DefaultMemoryMegabytesAsync(cancellationToken).ConfigureAwait(false),
+            DatabaseMegabytes = request.DatabaseMegabytes ?? HostedApplication.DefaultDatabaseMegabytes,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -110,6 +111,7 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
         entity.SetModes(tenancy, signIn);
         entity.Name = change.Name ?? entity.Name;
         entity.MemoryMegabytes = change.MemoryMegabytes ?? entity.MemoryMegabytes;
+        entity.DatabaseMegabytes = change.DatabaseMegabytes ?? entity.DatabaseMegabytes;
         entity.UpdatedAt = now;
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
     }

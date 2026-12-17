@@ -76,7 +76,7 @@ public static class OperatorEndpoints
         Map("POST", "/tasks/{taskId}/heartbeat", static async (context, dispatcher) =>
             Results.Json(await dispatcher.HeartbeatAsync(TaskId(context), await context.ReadBodyAsync<TaskHeartbeat>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false)));
         Map("POST", "/report", static async (context, dispatcher) =>
-            Results.Json(new ServerReportAnswer(await dispatcher.ReportAsync(await context.ReadBodyAsync<ServerReportRequest>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false))));
+            Results.Json(await dispatcher.ReportAsync(await context.ReadBodyAsync<ServerReportRequest>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false)));
         Map("GET", "/tasks/{taskId}/source", static async (context, dispatcher) =>
         {
             // Everything that is not a running build of this claim looks the same (T11).

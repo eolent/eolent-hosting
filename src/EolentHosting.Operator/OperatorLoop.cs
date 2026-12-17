@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using EolentHosting.Applications.Contracts;
+using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Link;
 using EolentHosting.Operator.Work;
@@ -46,7 +49,7 @@ public sealed record OperatorSettings
 /// The process (PRD, T13): one loop claims a task, starts it in a worker and, for as long as the worker runs, keeps sending the heartbeat and the report; so a long build is not taken for lost and a cancel is seen at once.
 /// When the Console cannot be reached it waits and tries again.
 /// </summary>
-public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngine engine, ServerMemory memory, OperatorSettings settings, TimeProvider time, Action<string> log)
+public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngine engine, ServerMemory memory, OperatorSettings settings, TimeProvider time, Action<string> log, IDatabases? databases = null)
 {
     /// <summary>Runs until <paramref name="stop"/>. A task that is under way then is cancelled and not reported: its outcome is unknown to the Console (T6).</summary>
     public async Task RunAsync(CancellationToken stop)
@@ -184,6 +187,65 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         }
     }
 
+    private async Task<long?> SizeOrNullAsync(ReportedApplication one, CancellationToken stop)
+    {
+        if (one.Application is null || databases is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await databases.SizeAsync(one.Application, stop).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // One database that cannot be measured must not keep the report of the others from the Console.
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            log($"The size of the database of {one.Application} could not be read: {exception.GetType().Name}.");
+            return null;
+        }
+    }
+
+    private readonly Dictionary<string, bool> _switched = new(StringComparer.Ordinal);
+
+    // T15: what the Console names is read-only, every other application is writable; a database whose state already is the wanted one is not touched.
+    private async Task KeepWithinLimitsAsync(IReadOnlyList<ReportedApplication> applications, ServerReportAnswer answer, CancellationToken stop)
+    {
+        if (databases is null)
+        {
+            return;
+        }
+
+        var over = (answer.ReadOnly ?? []).ToHashSet(StringComparer.Ordinal);
+        foreach (var one in applications)
+        {
+            var slug = one.Application ?? string.Empty;
+            var wanted = over.Contains(slug);
+            if (_switched.TryGetValue(slug, out var last) && last == wanted)
+            {
+                // Already set by this process: the database is not asked again on every report.
+                continue;
+            }
+
+            try
+            {
+                if (await databases.SetReadOnlyAsync(slug, wanted, stop).ConfigureAwait(false))
+                {
+                    log(wanted ? $"The database of {slug} is read-only: it is over its limit." : $"The database of {slug} is writable again.");
+                }
+
+                _switched[slug] = wanted;
+            }
+#pragma warning disable CA1031 // One database that cannot be switched must not keep the others from it; the next report tries again.
+            catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                log($"The database of {slug} could not be switched: {exception.GetType().Name}.");
+            }
+        }
+    }
+
     private async Task<DateTimeOffset> ReportIfDueAsync(DateTimeOffset nextReport, CancellationToken stop)
     {
         var now = time.GetUtcNow();
@@ -198,7 +260,15 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         {
             var observed = await engine.ObserveAsync(deadline.Token).ConfigureAwait(false);
             var (total, free) = memory.Read();
-            _ = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, observed.Applications), deadline.Token).ConfigureAwait(false);
+            var applications = observed.Applications;
+            if (databases is not null)
+            {
+                // A size that cannot be read keeps what the engine reported for that one application; the others are not lost with it.
+                applications = [.. await Task.WhenAll(applications.Select(async one => one with { DatabaseBytes = await SizeOrNullAsync(one, deadline.Token).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
+            }
+
+            var answer = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, applications), deadline.Token).ConfigureAwait(false);
+            await KeepWithinLimitsAsync(applications, answer, deadline.Token).ConfigureAwait(false);
         }
         catch (ConsoleUnavailableException)
         {
