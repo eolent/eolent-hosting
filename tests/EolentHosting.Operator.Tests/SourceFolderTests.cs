@@ -121,6 +121,10 @@ public sealed class SourceFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task T9_a_sparse_file_description_is_refused()
+        => await RefusedAsync("NotAnArchive", Archives.Then(Archives.Attributes("GNU.sparse.map", "0,1"), Archives.Entry("a", "x")));
+
+    [Fact]
     public async Task T9_too_many_entries_are_refused_also_when_they_only_describe_others()
     {
         await RefusedAsync("TooManyEntries", Archives.Then([.. Enumerable.Range(0, 30).Select(static i => Archives.Entry("f" + i, "x"))]), entries: 10);
