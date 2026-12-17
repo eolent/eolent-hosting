@@ -64,6 +64,12 @@ public static class TaskKinds
 
     /// <summary>Take an application off the server for good (A5): <see cref="RemoveInstructions"/>.</summary>
     public const string Remove = "application.remove";
+
+    /// <summary>Make the proxy serve exactly these addresses (N1, N4, N5): <see cref="RoutingInstructions"/>. The table is the whole one, made when the task is claimed, so a task that runs late is still right.</summary>
+    public const string Routing = "routing.apply";
+
+    /// <summary>Look whether the own domains of an application lead to this server (N3): <see cref="DomainCheckInstructions"/>, <see cref="DomainCheckResult"/>.</summary>
+    public const string DomainCheck = "domains.check";
 }
 
 /// <summary>The values that are built into the web project (C6). None is a secret.</summary>
@@ -161,3 +167,28 @@ public sealed record ServerReportAnswer(IReadOnlyList<string> Unknown, IReadOnly
 /// <param name="Sha256">Its checksum, lower-case hexadecimal digits.</param>
 /// <param name="Bytes">Its size.</param>
 public sealed record SourceFile(System.IO.Stream Content, string Sha256, long Bytes);
+
+/// <summary>One address that the proxy serves.</summary>
+/// <param name="Host">The host name in lower case.</param>
+/// <param name="Application">The application's short name; the upstream is named after it.</param>
+/// <param name="Upstream"><c>web</c> when the application has a web project, else <c>host</c>.</param>
+/// <param name="RedirectTo">When set, the host only redirects to this one, the primary address (N5).</param>
+public sealed record RouteInstruction(string Host, string Application, string Upstream, string? RedirectTo);
+
+/// <summary>What the proxy serves: every route of every running application.</summary>
+/// <param name="Routes">The routes, sorted by host.</param>
+public sealed record RoutingInstructions(IReadOnlyList<RouteInstruction> Routes);
+
+/// <summary>The own domains to look at (N3).</summary>
+/// <param name="Hosts">The host names.</param>
+public sealed record DomainCheckInstructions(IReadOnlyList<string> Hosts);
+
+/// <summary>What was found for one host.</summary>
+/// <param name="Host">The host name.</param>
+/// <param name="Resolves">Whether it leads to this server.</param>
+/// <param name="Note">When it does not: what was found and what is expected (no secret, at most 300 characters).</param>
+public sealed record DomainChecked(string Host, bool Resolves, string? Note);
+
+/// <summary>The answer to <see cref="DomainCheckInstructions"/>.</summary>
+/// <param name="Hosts">One entry per host asked for.</param>
+public sealed record DomainCheckResult(IReadOnlyList<DomainChecked> Hosts);

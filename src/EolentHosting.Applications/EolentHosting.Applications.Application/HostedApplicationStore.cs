@@ -37,6 +37,9 @@ public interface IHostedApplicationStore
     /// <summary>How many rows the current tenant has.</summary>
     Task<int> CountAsync(CancellationToken cancellationToken);
 
+    /// <summary>The applications that are wanted running and are not removed: the ones that get addresses (N1).</summary>
+    Task<IReadOnlyList<HostedApplication>> RunningAsync(CancellationToken cancellationToken);
+
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(HostedApplication entity);
 }
@@ -52,6 +55,12 @@ public interface IApplicationPartsStore
 
     /// <summary>The own domains.</summary>
     Task<IReadOnlyList<ApplicationDomain>> DomainsAsync(Guid applicationId, CancellationToken cancellationToken);
+
+    /// <summary>The own domains of these applications, not tracked.</summary>
+    Task<IReadOnlyList<ApplicationDomain>> DomainsOfAsync(IReadOnlyCollection<Guid> applicationIds, CancellationToken cancellationToken);
+
+    /// <summary>The ids of the applications that have an own domain that is still pending and still checked by itself (N3).</summary>
+    Task<IReadOnlyList<Guid>> WithPendingDomainsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Starts tracking a new setting, secret or domain.</summary>
     void Add(object part);

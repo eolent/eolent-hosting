@@ -109,7 +109,7 @@ public sealed class BuildHandler(IHostedApplicationStore applications, IDeployme
 }
 
 /// <summary>The deployment itself, after the build (D3 to D6, D9).</summary>
-public sealed class DeployHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOperatorTaskStore tasks, IApplicationPartsStore parts, SecretText secrets, IOutbox outbox, TimeProvider time) : IOperatorTaskHandler
+public sealed class DeployHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOperatorTaskStore tasks, IApplicationPartsStore parts, SecretText secrets, IOutbox outbox, TimeProvider time, RoutingRequests routing) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => TaskKinds.Deploy;
@@ -222,6 +222,9 @@ public sealed class DeployHandler(IHostedApplicationStore applications, IDeploym
         }
 
         outbox.Publish(DeploymentEvents.DeploymentSucceeded, application, release, deployment);
+
+        // It runs now (and the first deployment makes its address): the proxy is told.
+        await routing.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
     }
 
     private static int? Interruption(DeployResult result)
@@ -229,7 +232,7 @@ public sealed class DeployHandler(IHostedApplicationStore applications, IDeploym
 }
 
 /// <summary>Starting and stopping (A4). How it ended is in the list of the application's tasks; what runs is in the operator's next report (A3).</summary>
-public abstract class MoveHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox, string kind, string done) : IOperatorTaskHandler
+public abstract class MoveHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox, string kind, string done, RoutingRequests routing) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => kind;
@@ -255,18 +258,19 @@ public abstract class MoveHandler(IHostedApplicationStore applications, IDeploym
         if (ended.Outcome == TaskOutcomes.Succeeded)
         {
             outbox.Publish(done, await applications.RequiredAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false));
+            await routing.RequestAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false);
         }
     }
 }
 
 /// <summary>Starting.</summary>
-public sealed class StartHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox) : MoveHandler(applications, deployments, outbox, TaskKinds.Start, DeploymentEvents.Started);
+public sealed class StartHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox, RoutingRequests routing) : MoveHandler(applications, deployments, outbox, TaskKinds.Start, DeploymentEvents.Started, routing);
 
 /// <summary>Stopping.</summary>
-public sealed class StopHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox) : MoveHandler(applications, deployments, outbox, TaskKinds.Stop, DeploymentEvents.Stopped);
+public sealed class StopHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox, RoutingRequests routing) : MoveHandler(applications, deployments, outbox, TaskKinds.Stop, DeploymentEvents.Stopped, routing);
 
 /// <summary>Taking an application off the server (A5). The short name is free again when it has succeeded.</summary>
-public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox outbox, TimeProvider time) : IOperatorTaskHandler
+public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox outbox, TimeProvider time, RoutingRequests routing) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => TaskKinds.Remove;
@@ -292,6 +296,7 @@ public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox
             var application = await applications.RequiredAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false);
             application.MarkRemoved(time.GetUtcNow());
             outbox.Publish(DeploymentEvents.Removed, application);
+            await routing.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
         }
     }
 }

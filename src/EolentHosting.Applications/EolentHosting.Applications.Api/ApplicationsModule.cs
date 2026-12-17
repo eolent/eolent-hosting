@@ -48,6 +48,8 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<IOperatorTasks>(static provider => provider.GetRequiredService<OperatorTaskService>());
         services.TryAddScoped<DeploymentService>();
         services.TryAddScoped<RetentionService>();
+        services.TryAddScoped<RoutingRequests>();
+        services.TryAddScoped<DomainChecks>();
         services.TryAddEnumerable([
             ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, DeployHandler>(),
@@ -55,12 +57,15 @@ public sealed class ApplicationsModule : EolentModule
             ServiceDescriptor.Scoped<IOperatorTaskHandler, StopHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, PruneHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, RemovalHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, RoutingHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, DomainCheckHandler>(),
         ]);
         services.TryAddSingleton<WatchStart>();
         services.TryAddSingleton<IOperatorDispatcher, OperatorDispatcher>();
         services.TryAddSingleton<ICleanUp, CleanUp>();
         services.AddEolentJob<EndLostTasksJob>(EndLostTasksJob.Name);
         services.AddEolentJob<PruneReleasesJob>(PruneReleasesJob.Name);
+        services.AddEolentJob<CheckDomainsJob>(CheckDomainsJob.Name);
 
         // The values of the secrets are protected per row; the host needs AddEolentDataProtection (hub ADR 0026).
         services.AddEolentSecretColumn(ApplicationSecrets.Value);

@@ -86,6 +86,15 @@ public sealed class EfDeploymentStore(EolentDbContext context) : IDeploymentStor
         => await context.Set<Release>().Where(e => e.ApplicationId == applicationId).MaxAsync(static e => (int?)e.Number, cancellationToken).ConfigureAwait(false) ?? 0;
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, bool>> HasWebAsync(IReadOnlyCollection<Guid> releaseIds, CancellationToken cancellationToken)
+    {
+        var wanted = releaseIds.Distinct().ToList();
+        return await context.Set<Release>().AsNoTracking().Where(e => wanted.Contains(e.Id))
+            .Join(context.Set<SourceUpload>(), static r => r.UploadId, static u => u.Id, static (r, u) => new { r.Id, u.HasWeb })
+            .ToDictionaryAsync(static e => e.Id, static e => e.HasWeb, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, int>> NumbersAsync(IReadOnlyCollection<Guid> releaseIds, CancellationToken cancellationToken)
     {
         var wanted = releaseIds.Distinct().ToList();

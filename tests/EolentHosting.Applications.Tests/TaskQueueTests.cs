@@ -106,9 +106,42 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     private async Task<JsonElement> NextAsync(string kind)
     {
         var task = await ClaimAsync();
+
+        // What a change of an address or of what runs asks the proxy for is not what these tests are about: it is done and passed over, unless it is what is asked for.
+        while (kind != TaskKinds.Routing && task is { } routing && routing.GetProperty("kind").GetString() == TaskKinds.Routing)
+        {
+            await DoneAsync(routing);
+            task = await ClaimAsync();
+        }
+
         Assert.True(task is not null, "Nothing to claim; expected " + kind);
         Assert.Equal(kind, task.Value.GetProperty("kind").GetString());
         return task.Value;
+    }
+
+    [Fact]
+    public async Task N1_a_deployed_application_asks_the_proxy_for_its_address_and_the_task_carries_the_whole_table()
+    {
+        var path = await ApplicationAsync("tickets");
+        _ = await DeployAsync(path);
+        await RunAsync();
+        var routing = await NextAsync(TaskKinds.Routing);
+        Assert.Equal(JsonValueKind.Array, routing.GetProperty("instructions").GetProperty("routes").ValueKind);
+        await DoneAsync(routing);
+        await NothingElseAsync();
+    }
+
+    // Nothing is left to claim but the proxy's routing, which is finished on the way (see NextAsync).
+    private async Task NothingElseAsync()
+    {
+        var task = await ClaimAsync();
+        while (task is { } routing && routing.GetProperty("kind").GetString() == TaskKinds.Routing)
+        {
+            await DoneAsync(routing);
+            task = await ClaimAsync();
+        }
+
+        Assert.Null(task);
     }
 
     private Task<(HttpStatusCode Status, JsonElement Body)> BeatAsync(JsonElement task, string? step = null)
@@ -196,7 +229,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
 
         var release = await GetAsync($"{path}/releases/{Text(done, "releaseId")}");
         Assert.Equal(("Built", Migration), (Text(release, "state"), Text(release, "latestMigration")));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         // A list shows no log.
         var listed = Assert.Single((await GetAsync(path + "/deployments")).GetProperty("items").EnumerateArray());
@@ -239,7 +272,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.Null(await ClaimAsync("another-server"));
 
         var stop = await NextAsync(TaskKinds.Stop);
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         // Another application is not held up.
         await DeployAsync(await ApplicationAsync("other"));
@@ -261,7 +294,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
 
         var failed = await DeploymentAsync(path, second);
         Assert.Equal(("Failed", "Operator.Build.CompilationFailed", "CS1002: ; expected"), (Text(failed, "state"), Text(failed, "failureCode"), Text(failed, "logTail")));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
         Assert.Equal(Text(before, "observedState"), Text(await GetAsync(path), "observedState"));
         Assert.Equal("1", Assert.Single(await ColumnAsync("""select r."Number" from applications_applications a join applications_releases r on r."Id" = a."CurrentReleaseId" """)));
         Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(path + "/deployments", new { releaseId = Text(failed, "releaseId") })).Status);
@@ -418,7 +451,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         var waiting = await DeployAsync(path, "one");
         var (status, body) = await PostAsync($"{path}/deployments/{Text(waiting, "id")}/actions/cancel");
         Assert.Equal((HttpStatusCode.OK, "Cancelled"), (status, Text(body, "state")));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         var building = await DeployAsync(path, "two");
         var build = await NextAsync(TaskKinds.Build);
@@ -426,7 +459,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.True((await BeatAsync(build)).Body.GetProperty("cancelRequested").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(build, "Cancelled")).Status);
         Assert.Equal("Cancelled", await StateAsync(path, building));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         // The build was faster than the request: its images stay, but nothing is started.
         var late = await DeployAsync(path, "three");
@@ -434,7 +467,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, (await PostAsync($"{path}/deployments/{Text(late, "id")}/actions/cancel")).Status);
         await DoneAsync(build, Built());
         Assert.Equal("Cancelled", await StateAsync(path, late));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         // Built, and not deployed yet: nothing that runs has changed.
         var between = await DeployAsync(path, "between");
@@ -442,7 +475,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         (status, body) = await PostAsync($"{path}/deployments/{Text(between, "id")}/actions/cancel");
         Assert.Equal((HttpStatusCode.OK, "Cancelled"), (status, Text(body, "state")));
         Assert.Equal("Built", Text(await GetAsync($"{path}/releases/{Text(between, "releaseId")}"), "state"));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         var running = await DeployAsync(path, "four");
         await DoneAsync(await NextAsync(TaskKinds.Build), Built());
@@ -479,7 +512,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         var refused = await PostAsync(path + "/deployments", new { releaseId = Text(first, "releaseId") });
         Refused(HttpStatusCode.Conflict, "Applications.Deployments.MigrationsNewer", refused);
         Assert.Contains("20261216090000_AddThing", Text(refused.Body, "detail"), StringComparison.Ordinal);
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         var (status, back) = await PostAsync(path + "/deployments", new { releaseId = Text(first, "releaseId"), confirmMigrations = true });
         Assert.Equal((HttpStatusCode.Created, "Rollback", "True"), (status, Text(back, "reason"), Text(back, "migrationsConfirmedAdditive")));
@@ -561,7 +594,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         var task = await NextAsync(TaskKinds.Remove);
         Assert.Equal("tickets", Text(task.GetProperty("instructions"), "application"));
         await DoneAsync(task);
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
         Assert.Equal(HttpStatusCode.Created, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
     }
 
@@ -573,7 +606,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await RunAsync();
         await PostAsync(path + "/actions/remove", new { name = "tickets" });
         Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(await NextAsync(TaskKinds.Remove), "Failed", failureCode: "Operator.Engine.Failed")).Status);
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(path + "/actions/remove", new { name = "tickets" })).Status);
         await DoneAsync(await NextAsync(TaskKinds.Remove));
@@ -591,12 +624,12 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal("Stopped", Text((await PostAsync(path + "/actions/stop")).Body, "wantedState"));
         await PostAsync(path + "/actions/stop");
         await DoneAsync(await NextAsync(TaskKinds.Stop));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
         Assert.Equal("Running", Text((await PostAsync(path + "/actions/start")).Body, "wantedState"));
         Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(await NextAsync(TaskKinds.Start), "Failed", failureCode: "Operator.Start.NotHealthy")).Status);
 
         var tasks = (await GetAsync(path + "/tasks")).GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal([TaskKinds.Start, TaskKinds.Stop, TaskKinds.Deploy, TaskKinds.Build], tasks.Select(static t => Text(t, "kind")));
+        Assert.Equal([TaskKinds.Start, TaskKinds.Stop, TaskKinds.Deploy, TaskKinds.Build], tasks.Select(static t => Text(t, "kind")).Where(static k => k != TaskKinds.Routing));
         Assert.Equal(("Failed", "Operator.Start.NotHealthy"), (Text(tasks[0], "state"), Text(tasks[0], "failureCode")));
     }
 
@@ -685,7 +718,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await CleanAsync();
         var again = await NextAsync(TaskKinds.Prune);
         Assert.Equal([3, 4, 5, 6, 7], again.GetProperty("instructions").GetProperty("keepReleases").EnumerateArray().Select(static n => n.GetInt32()));
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
 
         // Lost, and so long ago that the same run deletes its record.
         _host.Clock.Advance(TimeSpan.FromMinutes(3));
@@ -695,7 +728,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await DoneAsync(await NextAsync(TaskKinds.Prune));
 
         await CleanAsync();
-        Assert.Null(await ClaimAsync());
+        await NothingElseAsync();
     }
 
     [Fact]
