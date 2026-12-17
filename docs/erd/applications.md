@@ -21,6 +21,7 @@ erDiagram
     Application ||--o{ OperatorTask : "work for"
     OperatorTask |o--o{ OperatorTask : "requires"
     Application ||--o{ LogRequest : "is read by"
+    ServerReport ||--o{ Application : "last measured"
 ```
 
 ## 2. Settings, not tables
@@ -47,6 +48,8 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
 | `observedAt` | timestamp | yes | Of the operator's last report about it |
+| `databaseBytes` | bigint | yes | Size of its database in the last report (A8, T12). Added in step B6b1 |
+| `keyRingBytes` | bigint | yes | Size of its key ring in the last report. Added in step B6b1 |
 | `currentReleaseId` | uuid | yes | Added with Release (step B5). The running release. Foreign key `(id, currentReleaseId)` to Release `(applicationId, id)`, so only a release of this application |
 | `settingsChangedAt` | timestamp | yes | Last change of a setting or secret. Later than `settingsDeployedAt` means changes not yet deployed (C5) |
 | `settingsDeployedAt` | timestamp | yes | When the instructions of the last successful deployment were built |
@@ -174,6 +177,20 @@ Instructions and secrets are never stored here (T4). Finished tasks are deleted 
 **The claim.** Read the oldest `queued` tasks of the server whose required task has `succeeded` and whose application has no `running` task. Then, for one after the other until one is saved, in one transaction: set it `running` with a new claim token, let its module build the instructions and change its record, and save. The version of the row makes one of two claims fail, and the unique index is the last guard, so no row is locked while instructions are built. An application whose oldest task could not be claimed is passed over until the next call, because a newer task must not overtake it.
 
 **The end of a required task** and a new task that requires it exclude each other: the request writes the required row too.
+
+### ServerReport
+
+One row per server, replaced by each newer report (T12). Added in step B6b1.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `server` | text(50) | no | Primary key. Always `main` here |
+| `reportedAt` | timestamp | no | The operator's own time in the report. A report of an older time than this is ignored |
+| `memoryTotalBytes` | bigint | no | The server's memory |
+| `memoryFreeBytes` | bigint | no | |
+| `limitsMegabytes` | int | no | The sum of the memory limits of what the operator has started (A6), shown next to the memory |
+
+It holds no text. The state, the time and the two sizes of each application are on the Application row.
 
 ### LogRequest
 
