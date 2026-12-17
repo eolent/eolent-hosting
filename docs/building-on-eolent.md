@@ -121,3 +121,5 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **A choice:** the comparison is of the two recorded migration ids as text, not of their order: the Console cannot know whether a different id is older or newer, and either way the person confirms. The system never migrates a database back.
 - **Gaps**, none filed yet:
   - The confirmation is a flag, not a list of what the newer migrations did: showing it needs the migration names between the two, which the Console does not have.
+
+  - **A removal that failed** leaves the application wanted removed with `RemovedAt` empty, its short name held and a failed task on record. The operator's action is to ask again: the same remove request (with the name typed) queues a new removal task once none is open, and every step of it checks what is left (volumes, images, database, login) instead of depending on an earlier attempt.
