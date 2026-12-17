@@ -49,7 +49,7 @@ public static class Program
         // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched, and the engine refuses every deployment (Operator.Engine.NotConfigured) instead of running one whose migration it could not see.
         var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");
         IDatabases databases = adminVariable is { Length: > 0 } && Environment.GetEnvironmentVariable(adminVariable) is { Length: > 0 } admin ? new PostgreSqlDatabases(admin) : new NoDatabases();
-        // The engine: its address, and the variables that hold the key and the secret of its API. Without an address every change fails with Operator.Engine.NotConfigured.
+        // The engine: its address, and the variables that hold the key and the secret of its API. Without an address, a key or a secret every change fails with Operator.Engine.NotConfigured.
         using var engineHttp = new HttpClient();
         using var readyHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         IEngine engine = new NoEngine();
