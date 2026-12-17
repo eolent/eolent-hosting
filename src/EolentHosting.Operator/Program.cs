@@ -1,0 +1,60 @@
+using System;
+using System.Globalization;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using EolentHosting.Operator.Engine;
+using EolentHosting.Operator.Link;
+using EolentHosting.Operator.Rendering;
+using EolentHosting.Operator.Work;
+
+namespace EolentHosting.Operator;
+
+/// <summary>The operator, started on the server (PRD, T13). Its settings are environment variables; its credential is read from the variable that <c>OPERATOR_CREDENTIAL_VARIABLE</c> names.</summary>
+public static class Program
+{
+    /// <summary>Runs until it is stopped.</summary>
+    public static async Task<int> Main()
+    {
+        if (Environment.GetEnvironmentVariable("OPERATOR_CONSOLE_URL") is not { Length: > 0 } address || !Uri.TryCreate(address, UriKind.Absolute, out var url))
+        {
+            await Console.Error.WriteLineAsync("Set OPERATOR_CONSOLE_URL to the address of the Console.").ConfigureAwait(false);
+            return 2;
+        }
+
+        var variable = Environment.GetEnvironmentVariable("OPERATOR_CREDENTIAL_VARIABLE") is { Length: > 0 } named ? named : "OPERATOR_CREDENTIAL";
+        if (Environment.GetEnvironmentVariable(variable) is not { Length: >= 32 } credential)
+        {
+            await Console.Error.WriteLineAsync($"Set {variable} to the credential of the operator (at least 32 characters).").ConfigureAwait(false);
+            return 2;
+        }
+
+        var settings = new OperatorSettings
+        {
+            ConsoleUrl = url,
+            Server = Environment.GetEnvironmentVariable("OPERATOR_SERVER") is { Length: > 0 } server ? server : "main",
+            WorkFolder = Environment.GetEnvironmentVariable("OPERATOR_WORK") is { Length: > 0 } work ? work : "work",
+            CredentialVariable = variable,
+        };
+        var profile = new ServerProfile(
+            Environment.GetEnvironmentVariable("OPERATOR_IMAGE_PREFIX") is { Length: > 0 } prefix ? prefix : "eolent-app",
+            Environment.GetEnvironmentVariable("OPERATOR_DATABASE_HOST") is { Length: > 0 } host ? host : "postgres",
+            int.TryParse(Environment.GetEnvironmentVariable("OPERATOR_DATABASE_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 5432);
+        using var http = new HttpClient { BaseAddress = settings.ConsoleUrl, Timeout = TimeSpan.FromMinutes(30) };
+        http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
+        var client = new ConsoleClient(http);
+
+        // The real engine is the next step (B7); until then every change fails with a code that says so.
+        IEngine engine = new NoEngine();
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line));
+        using var stop = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        };
+        using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, _ => stop.Cancel());
+        await loop.RunAsync(stop.Token).ConfigureAwait(false);
+        return 0;
+    }
+}

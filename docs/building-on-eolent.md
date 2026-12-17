@@ -60,3 +60,12 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Gaps**, none filed yet:
   - A host-wide row (the server's memory) has no home: every table is tenant-scoped, so the row is written once per tenant. A single deployment has one, which is what this product is.
   - `Results.Stream` disposes the stream, but not the scope that opened it; a stream wrapper does it.
+
+## Entry 7: the operator process (B6b2)
+
+- **What Eolent gave for free:** nothing at run time: the operator is not an Eolent application. The Contracts project (the types of the internal API) and the layer rules that keep the operator apart from the Console are what it stands on.
+- **What we had to write:** the process (one loop that claims, sends heartbeats and reports while a worker does the task), its own copy of the archive reader (the Console's cannot be referenced, by rule), the scrubber that takes secret values out of every log before it leaves, and the interface to the engine that B7 fills.
+- **A mistake the tests found:** none in the process; the first run of the end-to-end tests showed that the list of tasks is newest first, which the test had assumed otherwise.
+- **Gaps**, none filed yet:
+  - A second process in the solution has no template: no Dockerfile, no health endpoint, no signal handling beyond what `Program.cs` does by hand.
+  - The two archive readers are one file written twice. The hostile archives are shared by the tests, which is what keeps them equal; a shared package of the product would be the other way, and it would let the Console's code into the process that holds the key to the servers.

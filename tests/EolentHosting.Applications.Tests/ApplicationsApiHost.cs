@@ -186,6 +186,16 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
         return client;
     }
 
+    /// <summary>A client for the internal API whose calls go through a handler of the test (to lose an answer, or to see what is sent). Not for a network host.</summary>
+    public HttpClient OperatorThrough(Func<HttpMessageHandler, HttpMessageHandler> wrap)
+    {
+        ArgumentNullException.ThrowIfNull(wrap);
+        var server = _app.GetTestServer();
+        var client = new HttpClient(wrap(server.CreateHandler())) { BaseAddress = server.BaseAddress };
+        client.DefaultRequestHeaders.Add(OperatorEndpoints.CredentialHeader, OperatorCredential);
+        return client;
+    }
+
     /// <summary>Runs code with the services of a request of <paramref name="tenant"/>.</summary>
     public async Task<T> InTenantAsync<T>(Guid tenant, Func<IServiceProvider, Task<T>> work)
     {

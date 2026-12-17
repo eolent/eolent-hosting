@@ -19,7 +19,7 @@ Directory.Build.props             shared settings (warnings are errors: the laye
 Directory.Packages.props          every package version, only here; the Eolent packages share one version
 src/EolentHosting.Host/               the host: wiring of modules, tenancy, authorization, data, audit, localization
 src/EolentHosting.<Module>/           one folder per module, five layer projects each (added with the eolent-module template)
-src/EolentHosting.Operator/           the operator, a process of its own (not a module): it uses the Contracts of `Applications` and nothing else of the Console; the renderer is here
+src/EolentHosting.Operator/           the operator, a process of its own (not a module): it uses the Contracts of `Applications` and nothing else of the Console; a program (`dotnet run --project src/EolentHosting.Operator`, settings are `OPERATOR_*` variables); the renderer, its own archive reader and the claim loop are here
 tests/EolentHosting.Architecture.Tests/   the architecture rules applied to this solution
 ```
 

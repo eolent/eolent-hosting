@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <RootNamespace>EolentHosting.Operator</RootNamespace>
     <IsPackable>false</IsPackable>
     <!-- CA1716: "Operator" is a keyword of Visual Basic. The name is the product's own and nothing here is called from Visual Basic. -->
