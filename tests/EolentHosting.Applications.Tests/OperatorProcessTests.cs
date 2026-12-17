@@ -173,7 +173,18 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
         await Task.Delay(300);
         Assert.Equal("Running", await BuildStateAsync(path));
 
-        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(_admin, HttpMethod.Post, $"{path}/deployments/{deployment.GetProperty("id").GetString()}/actions/cancel")).Status);
+        // A heartbeat that is written at the same moment makes the Console answer 409: a person tries again, so does the test.
+        var cancel = HttpStatusCode.Conflict;
+        for (var attempt = 0; attempt < 10 && cancel == HttpStatusCode.Conflict; attempt++)
+        {
+            cancel = (await SendAsync(_admin, HttpMethod.Post, $"{path}/deployments/{deployment.GetProperty("id").GetString()}/actions/cancel")).Status;
+            if (cancel == HttpStatusCode.Conflict)
+            {
+                await Task.Delay(100);
+            }
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, cancel);
         await UntilAsync(async () => (await DeploymentAsync(path, deployment)).GetProperty("state").GetString() == "Cancelled", "the cancelled deployment");
         Assert.True(engine.BuildCancelled);
     }
