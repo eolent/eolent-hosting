@@ -80,7 +80,8 @@ public sealed record BuildInstructions(string Application, int Release, Guid Upl
 /// <summary>What was built.</summary>
 /// <param name="HostImageDigest"><c>sha256:</c> and 64 hexadecimal digits.</param>
 /// <param name="WebImageDigest">The same for the web project, when there is one.</param>
-public sealed record BuildResult(string? HostImageDigest, string? WebImageDigest = null);
+/// <param name="DifferedFiles">U7: the files of the upload that the system did not use or changed (its own Dockerfiles and the like were built instead); null when not reported.</param>
+public sealed record BuildResult(string? HostImageDigest, string? WebImageDigest = null, IReadOnlyList<string>? DifferedFiles = null);
 
 /// <summary>How to run a release. The only instructions that hold secrets.</summary>
 /// <param name="Application">The short name.</param>
