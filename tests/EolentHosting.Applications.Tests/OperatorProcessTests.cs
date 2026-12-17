@@ -290,6 +290,8 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
             return Task.FromResult(changed);
         }
 
+        public Task<MigrationState> MigrationsAsync(string application, CancellationToken cancellationToken) => Task.FromResult(new MigrationState(null, 0));
+
         public Task DropAsync(string application, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 

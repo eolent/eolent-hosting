@@ -170,6 +170,178 @@ public sealed class KomodoEngineTests : IDisposable
         Assert.Contains("could not be reached", failure.Message, StringComparison.Ordinal);
     }
 
+    // ----- the deployment (B7b2) -----
+
+    private sealed class Databases : EolentHosting.Operator.Databases.IDatabases
+    {
+        public Queue<EolentHosting.Operator.Databases.MigrationState> States { get; } = new();
+
+        public string? Password { get; private set; }
+
+        public Task EnsureAsync(string application, string password, CancellationToken cancellationToken)
+        {
+            Password = password;
+            return Task.CompletedTask;
+        }
+
+        public Task<long?> SizeAsync(string application, CancellationToken cancellationToken) => Task.FromResult<long?>(null);
+
+        public Task<bool> SetReadOnlyAsync(string application, bool readOnly, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<EolentHosting.Operator.Databases.MigrationState> MigrationsAsync(string application, CancellationToken cancellationToken) => Task.FromResult(States.Count > 1 ? States.Dequeue() : States.Peek());
+
+        public Task DropAsync(string application, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class Ready(params bool[] answers) : IReadiness
+    {
+        private readonly Queue<bool> _answers = new(answers);
+
+        public Task<bool> IsReadyAsync(string application, CancellationToken cancellationToken) => Task.FromResult(_answers.Count > 1 ? _answers.Dequeue() : _answers.Peek());
+    }
+
+    private static DeployInstructions Deploy(int? previous = null) => new("tickets", 7, previous, Digest, null, "Single", "Oidc", 512, new Dictionary<string, string>(), new Dictionary<string, string> { [Names.DatabasePassword] = "the-db-password" });
+
+    private static RenderedDeployment Rendered(string file = "services: {}\n", string value = "v") => new(file, new SortedDictionary<string, string> { ["A"] = value });
+
+    private KomodoEngine Engine(Databases databases, IReadiness readiness)
+        => new(new KomodoClient(new HttpClient(_engine) { BaseAddress = new Uri("http://engine.test/") }, TimeProvider.System) { PollInterval = TimeSpan.FromMilliseconds(5) }, new ServerProfile(), new KomodoSettings { ConfirmLimit = TimeSpan.FromMilliseconds(300), ConfirmInterval = TimeSpan.FromMilliseconds(10) }, databases, readiness);
+
+    private static EolentHosting.Operator.Databases.MigrationState State(string? latest, long count) => new(latest, count);
+
+    [Fact]
+    public async Task D3_D5_a_release_is_migrated_started_and_confirmed_by_the_host_and_says_what_the_migration_did()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State("20261001_A", 1));
+        databases.States.Enqueue(State("20261101_B", 2));
+        _engine.Update("RunStackService", success: true, "migrated");
+        _engine.Update("DeployStack", success: true, string.Empty);
+        using var engine = Engine(databases, new Ready(false, false, true));
+
+        var result = await engine.DeployAsync(Deploy(), Rendered("services:\n  host: {}\n", "it's \"x\" $y"), default);
+        Assert.Equal(new DeployResult(true, "20261101_B", false, result.InterruptionMilliseconds), result);
+        Assert.NotNull(result.InterruptionMilliseconds);
+        Assert.Equal("the-db-password", databases.Password);
+
+        // The order of the calls is the order of D3: the file, then the migration step on its own, then the start.
+        var names = _engine.Requests.Select(static r => r.Name).ToList();
+        Assert.True(names.IndexOf("write CreateStack") < names.IndexOf("execute RunStackService"));
+        Assert.True(names.IndexOf("execute RunStackService") < names.IndexOf("execute DeployStack"));
+        var migrate = _engine.Requests.Single(static r => r.Name == "execute RunStackService").Body;
+        Assert.Equal("migrate", (string?)migrate["service"]);
+        Assert.Equal("app-tickets", (string?)migrate["stack"]);
+        var create = _engine.Requests.Single(static r => r.Name == "write CreateStack").Body["config"]!;
+        Assert.True((bool?)create["skip_secret_interp"]);
+        Assert.Equal("A=\"it's \\\"x\\\" $$y\"\n", (string?)create["environment"]);
+    }
+
+    [Fact]
+    public async Task D5_a_migration_that_was_not_needed_says_so()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State("20261101_B", 2));
+        _engine.Update("RunStackService", success: true, string.Empty);
+        _engine.Update("DeployStack", success: true, string.Empty);
+        using var engine = Engine(databases, new Ready(true));
+        Assert.False((await engine.DeployAsync(Deploy(), Rendered(), default)).MigrationsApplied);
+    }
+
+    [Fact]
+    public async Task D4_a_failing_migration_stops_the_deployment_before_anything_is_started_and_puts_the_old_file_back()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State("20261001_A", 1));
+        _engine.Configs["app-tickets"] = ("old-file", "OLD='1'\n");
+        _engine.Update("RunStackService", success: false, "relation exists");
+        using var engine = Engine(databases, new Ready(true));
+
+        var failure = await Assert.ThrowsAsync<EngineException>(() => engine.DeployAsync(Deploy(previous: 6), Rendered(), default));
+        Assert.Equal(KomodoEngine.MigrationFailed, failure.Code);
+        Assert.Contains("relation exists", failure.Log, StringComparison.Ordinal);
+        Assert.False(failure.Partial!.MigrationsApplied);
+        Assert.DoesNotContain("execute DeployStack", _engine.Requests.Select(static r => r.Name));
+        Assert.Equal(("old-file", "OLD='1'\n"), _engine.Configs["app-tickets"]);
+    }
+
+    [Fact]
+    public async Task D5_a_host_that_is_not_ready_and_no_migration_means_the_release_before_is_started_again()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State("20261001_A", 1));
+        _engine.Configs["app-tickets"] = ("old-file", "OLD='1'\n");
+        _engine.Update("RunStackService", success: true, string.Empty);
+        _engine.Update("DeployStack", success: true, string.Empty);
+        using var engine = Engine(databases, new Ready(false));
+
+        var failure = await Assert.ThrowsAsync<EngineException>(() => engine.DeployAsync(Deploy(previous: 6), Rendered("new-file"), default));
+        Assert.Equal(KomodoEngine.NotReady, failure.Code);
+        Assert.True(failure.Partial!.RestoredPrevious);
+        Assert.Equal(("old-file", "OLD='1'\n"), _engine.Configs["app-tickets"]);
+        Assert.Equal(2, _engine.Requests.Count(static r => r.Name == "execute DeployStack"));
+    }
+
+    [Fact]
+    public async Task D5_a_host_that_is_not_ready_after_a_migration_is_not_guessed_about()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State("20261001_A", 1));
+        databases.States.Enqueue(State("20261101_B", 2));
+        _engine.Configs["app-tickets"] = ("old-file", "OLD='1'\n");
+        _engine.Update("RunStackService", success: true, string.Empty);
+        _engine.Update("DeployStack", success: true, string.Empty);
+        using var engine = Engine(databases, new Ready(false));
+
+        var failure = await Assert.ThrowsAsync<EngineException>(() => engine.DeployAsync(Deploy(previous: 6), Rendered("new-file"), default));
+        Assert.False(failure.Partial!.RestoredPrevious);
+        Assert.True(failure.Partial.MigrationsApplied);
+        Assert.Equal("new-file", _engine.Configs["app-tickets"].File);
+        Assert.Equal(1, _engine.Requests.Count(static r => r.Name == "execute DeployStack"));
+    }
+
+    [Fact]
+    public async Task C1_a_value_the_engine_would_cut_is_refused_before_anything_is_sent_and_the_message_has_no_value()
+    {
+        var databases = new Databases();
+        databases.States.Enqueue(State(null, 0));
+        using var engine = Engine(databases, new Ready(true));
+        var failure = await Assert.ThrowsAsync<EngineException>(() => engine.DeployAsync(Deploy(), Rendered(value: "pass #word"), default));
+        Assert.Equal(EnvironmentFile.Refused, failure.Code);
+        Assert.DoesNotContain("pass", failure.Log, StringComparison.Ordinal);
+        Assert.Empty(_engine.Requests);
+    }
+
+    [Fact]
+    public async Task D3_without_a_database_or_a_way_to_ask_the_host_a_deployment_is_not_configured()
+    {
+        var failure = await Assert.ThrowsAsync<EngineException>(() => _adapter.DeployAsync(Deploy(), Rendered(), default));
+        Assert.Equal(NoEngine.Code, failure.Code);
+    }
+
+    [Theory]
+    [InlineData("plain", "A='plain'\n")]
+    [InlineData("a b", "A='a b'\n")]
+    [InlineData("x\"y", "A='x\"y'\n")]
+    [InlineData("$HOME ${X}", "A='$HOME ${X}'\n")]
+    [InlineData("it's", "A=\"it's\"\n")]
+    [InlineData("it's \\ \"q\" $x", "A=\"it's \\\\ \\\"q\\\" $$x\"\n")]
+    [InlineData("https://x/a?b=c#frag", "A='https://x/a?b=c#frag'\n")]
+    public void C1_values_are_written_as_the_environment_file_of_the_engine_reads_them(string value, string expected)
+        => Assert.Equal(expected, EnvironmentFile.Write(new Dictionary<string, string> { ["A"] = value }));
+
+    [Theory]
+    [InlineData("a #b")]
+    [InlineData("a\t#b")]
+    [InlineData("it's #b")]
+    [InlineData("a\nB=c")]
+    [InlineData("a\rB=c")]
+    public void C1_a_white_space_before_a_hash_is_refused(string value)
+        => Assert.Equal(EnvironmentFile.Refused, Assert.Throws<EngineException>(() => EnvironmentFile.Write(new Dictionary<string, string> { ["A"] = value })).Code);
+
+    [Fact]
+    public void C1_a_name_that_is_not_a_variable_name_is_refused()
+        => Assert.Equal(EnvironmentFile.Refused, Assert.Throws<EngineException>(() => EnvironmentFile.Write(new Dictionary<string, string> { ["A B"] = "x" })).Code);
+
     // Answers as the real engine did. Every request is recorded as "<group> <Request>" with its body.
     private sealed class StandIn : HttpMessageHandler
     {
@@ -185,6 +357,8 @@ public sealed class KomodoEngineTests : IDisposable
         public Dictionary<string, (string State, string Health, string Memory)[]> Stacks { get; } = [];
 
         public bool Down { get; set; }
+
+        public Dictionary<string, (string File, string Environment)> Configs { get; } = [];
 
         public void Update(string request, bool success, string log) => _updates[request] = (success, log, false);
 
@@ -220,10 +394,17 @@ public sealed class KomodoEngineTests : IDisposable
                     return new JsonArray([.. Existing.Select(static n => (JsonNode)new JsonObject { ["name"] = n })]);
                 case "CreateBuilder" or "CreateBuild" or "UpdateBuild":
                     return new JsonObject { ["name"] = "x" };
+                case "CreateStack" or "UpdateStack":
+                    var key = (string)(body["name"] ?? body["id"])!;
+                    Configs[key] = ((string)body["config"]!["file_contents"]!, (string)body["config"]!["environment"]!);
+                    return new JsonObject { ["name"] = key };
+                case "GetStack":
+                    var known = Configs[(string)body["stack"]!];
+                    return new JsonObject { ["config"] = new JsonObject { ["file_contents"] = known.File, ["environment"] = known.Environment } };
                 case "ListDockerImages":
                     return new JsonArray([.. Images.Select(static i => (JsonNode)new JsonObject { ["name"] = i })]);
                 case "ListStacks":
-                    return new JsonArray([.. Stacks.Keys.Select(static n => (JsonNode)new JsonObject { ["name"] = n })]);
+                    return new JsonArray([.. Stacks.Keys.Concat(Configs.Keys).Distinct().Select(static n => (JsonNode)new JsonObject { ["name"] = n })]);
                 case "ListStackServices":
                     return new JsonArray([.. Stacks[(string)body["stack"]!].Select(static c => (JsonNode)new JsonObject
                     {
