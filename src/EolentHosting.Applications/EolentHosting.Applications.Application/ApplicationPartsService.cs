@@ -7,6 +7,7 @@ using Eolent.Kernel.Errors;
 using Eolent.Kernel.Identifiers;
 using Eolent.Kernel.Persistence;
 using Eolent.Kernel.Settings;
+using EolentHosting.Applications.Application.Deployments;
 using EolentHosting.Applications.Domain;
 
 namespace EolentHosting.Applications.Application;
@@ -49,10 +50,12 @@ public sealed class ApplicationPartsService
     private readonly IUnitOfWork _unit;
     private readonly IIdGenerator _ids;
     private readonly TimeProvider _time;
+    private readonly RoutingRequests _routing;
 
     /// <summary>Creates the service.</summary>
-    public ApplicationPartsService(IApplicationPartsStore parts, InstallationSettings settings, RecordSecret secrets, IUnitOfWork unit, IIdGenerator ids, TimeProvider time)
+    public ApplicationPartsService(IApplicationPartsStore parts, InstallationSettings settings, RecordSecret secrets, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, RoutingRequests routing)
     {
+        _routing = routing;
         _parts = parts;
         _settings = settings;
         _secrets = secrets;
@@ -166,6 +169,9 @@ public sealed class ApplicationPartsService
         var now = _time.GetUtcNow();
         var domain = new ApplicationDomain { Id = _ids.NewId(), ApplicationId = application.Id, HostName = host, ChecksEndAt = now + ApplicationDomain.CheckPeriod, CreatedAt = now, UpdatedAt = now };
         _parts.Add(domain);
+
+        // The operator looks at once instead of in five minutes; the task is saved with the domain.
+        await _routing.RequestCheckAsync(application.Id, cancellationToken).ConfigureAwait(false);
         try
         {
             await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -183,7 +189,14 @@ public sealed class ApplicationPartsService
     {
         HostedApplicationService.ThrowIfRemoved(application);
         _parts.Remove(domain);
-        return _unit.CommitAsync(cancellationToken);
+        return RemoveSavedAsync(application, cancellationToken);
+    }
+
+    private async Task RemoveSavedAsync(HostedApplication application, CancellationToken cancellationToken)
+    {
+        // An address that goes away leaves the proxy.
+        await _routing.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
+        await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<(string Name, string Value)> CheckNewAsync(HostedApplication application, CreateApplicationValue request, bool secret, CancellationToken cancellationToken)

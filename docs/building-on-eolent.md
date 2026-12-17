@@ -129,3 +129,11 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What is there:** build with the system's own files, migrate, start, confirm, roll back (D3 to D7), start, stop and remove (A4, A5); each has a test that names its requirement (`TaskQueueTests`, `OperatorProcessTests`, `KomodoEngineTests`, `SystemFilesTests`).
 - **What is not proven:** every call to the engine (the removal calls most of all). The acceptance is against a stand-in that answers as the engine's documentation says: it checks the Console, the operator and the order and content of the calls, not that a real engine accepts them; the first run on a real server (B7c's trial) confirms or corrects `docs/plans/komodo-wire.md`, items 1 to 8.
 - **Gaps carried on:** the last backup before a removal (D3, waits for the backups module), waiting deployments are not cancelled by a removal (they refuse to start instead), the rollback confirmation is a flag without the list of newer migrations.
+
+## Entry 15: step B9a (the Console half of the addresses)
+
+- **What is there:** two kinds of operator tasks (`routing.apply`, `domains.check`) and their handlers; the table of addresses (`RoutingHandler.Table`, N1, N3, N5: tested without a database); `RoutingRequests`, which queues a routing task after a deployment, start, stop or removal ends and when an own domain is removed or becomes active, and a check when one is added; the job `Applications.Domains.Check` every 5 minutes; `ApplicationDomain.Seen` and `NotSeen`.
+- **A choice:** the handlers get the queue through `IServiceProvider` inside `RoutingRequests`, because the queue needs every handler and three of them need to ask it for a task (a cycle in the container otherwise).
+- **The tests of the queue** pass over a routing task (they finish it and go on) unless a test asks for it: a change of what runs now always asks the proxy for something, and those tests are about other things. `N1_a_deployed_application_asks_the_proxy...` checks that it does.
+- **Gaps carried on:** the operator does not know these kinds yet (B9b), so a routing task stays unclaimed on a server whose operator is older; a domain that is active is not looked at again (the hourly look and the return to pending after 24 hours, N3); no way for a person to choose the primary address yet.
+

@@ -9,6 +9,9 @@ namespace EolentHosting.Applications.Application.Deployments;
 /// <summary>The releases and deployments of the current tenant, tracked unless it says otherwise.</summary>
 public interface IDeploymentStore
 {
+    /// <summary>Whether the upload of each of these releases has a web project.</summary>
+    Task<IReadOnlyDictionary<Guid, bool>> HasWebAsync(IReadOnlyCollection<Guid> releaseIds, CancellationToken cancellationToken);
+
     /// <summary>One release of an application, or null.</summary>
     Task<Release?> ReleaseAsync(Guid applicationId, Guid id, CancellationToken cancellationToken);
 

@@ -500,6 +500,21 @@
         "backoff": "PT5M"
       },
       "missedRuns": "runOnce"
+    },
+    {
+      "name": "Applications.Domains.Check",
+      "displayName": "Ask the operator to look at the pending own domains",
+      "schedule": {
+        "cron": "*/5 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT1M",
+      "retry": {
+        "maxAttempts": 1,
+        "backoff": "PT1S"
+      },
+      "missedRuns": "skip"
     }
   ],
   "errors": [

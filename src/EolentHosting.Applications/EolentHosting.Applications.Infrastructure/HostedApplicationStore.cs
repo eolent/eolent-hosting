@@ -123,6 +123,10 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> RunningAsync(CancellationToken cancellationToken)
+        => await context.Set<HostedApplication>().AsNoTracking().Where(static e => e.RemovedAt == null && e.WantedState == WantedStates.Running).OrderBy(static e => e.Slug).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<HostedApplication>> BySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(slugs);
@@ -162,6 +166,17 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
     /// <inheritdoc />
     public async Task<IReadOnlyList<ApplicationSecret>> SecretsAsync(Guid applicationId, CancellationToken cancellationToken)
         => await context.Set<ApplicationSecret>().Where(e => e.ApplicationId == applicationId).OrderBy(static e => e.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApplicationDomain>> DomainsOfAsync(IReadOnlyCollection<Guid> applicationIds, CancellationToken cancellationToken)
+    {
+        var wanted = applicationIds.Distinct().ToList();
+        return await context.Set<ApplicationDomain>().AsNoTracking().Where(e => wanted.Contains(e.ApplicationId)).OrderBy(static e => e.HostName).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> WithPendingDomainsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+        => await context.Set<ApplicationDomain>().AsNoTracking().Where(e => e.State == DomainStates.Pending && (e.ChecksEndAt == null || e.ChecksEndAt > now)).Select(static e => e.ApplicationId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<ApplicationDomain>> DomainsAsync(Guid applicationId, CancellationToken cancellationToken)

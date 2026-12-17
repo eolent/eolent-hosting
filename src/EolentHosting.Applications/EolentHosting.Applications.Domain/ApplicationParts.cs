@@ -114,6 +114,33 @@ public sealed class ApplicationDomain : ITenantScoped, IVersioned
     /// <summary>When it last changed.</summary>
     [AuditIgnore]
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>The operator saw that the host leads to this server (N3): it is routed from now on.</summary>
+    /// <param name="now">The time.</param>
+    /// <returns>Whether the state changed.</returns>
+    public bool Seen(DateTimeOffset now)
+    {
+        CheckedAt = now;
+        CheckNote = null;
+        UpdatedAt = now;
+        if (State == DomainStates.Active)
+        {
+            return false;
+        }
+
+        State = DomainStates.Active;
+        return true;
+    }
+
+    /// <summary>The operator looked and the host does not lead here.</summary>
+    /// <param name="now">The time.</param>
+    /// <param name="note">What it found instead.</param>
+    public void NotSeen(DateTimeOffset now, string? note)
+    {
+        CheckedAt = now;
+        CheckNote = note is { Length: > 300 } ? note[..300] : note;
+        UpdatedAt = now;
+    }
 }
 
 /// <summary>The states of an own domain (PRD, section 5).</summary>
