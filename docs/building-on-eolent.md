@@ -127,5 +127,5 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 ## Entry 14: step B8 is done (the whole deployment)
 
 - **What is there:** build with the system's own files, migrate, start, confirm, roll back (D3 to D7), start, stop and remove (A4, A5); each has a test that names its requirement (`TaskQueueTests`, `OperatorProcessTests`, `KomodoEngineTests`, `SystemFilesTests`).
-- **What is not proven:** everything the engine does. The acceptance is against a stand-in that answers as the engine's documentation says; the first run on a real server (B7c's trial) confirms or corrects `docs/plans/komodo-wire.md`, items 1 to 8.
+- **What is not proven:** every call to the engine (the removal calls most of all). The acceptance is against a stand-in that answers as the engine's documentation says: it checks the Console, the operator and the order and content of the calls, not that a real engine accepts them; the first run on a real server (B7c's trial) confirms or corrects `docs/plans/komodo-wire.md`, items 1 to 8.
 - **Gaps carried on:** the last backup before a removal (D3, waits for the backups module), waiting deployments are not cancelled by a removal (they refuse to start instead), the rollback confirmation is a flag without the list of newer migrations.
