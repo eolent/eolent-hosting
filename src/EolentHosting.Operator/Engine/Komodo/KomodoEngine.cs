@@ -453,13 +453,14 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
             throw new EngineException(EngineException.DefaultCode, outcome.Text);
         }
 
+        // An image for one platform is named "exporting manifest sha256:" (the first real build on a server); one with attestations or several platforms also has "exporting manifest list sha256:", which comes last.
         var matches = DigestPattern().Matches(outcome.Text);
         return matches.Count > 0
             ? matches[^1].Groups["d"].Value
             : throw new EngineException(EngineException.DefaultCode, "The build finished, but its log does not name the digest of the image.\n" + outcome.Text);
     }
 
-    [GeneratedRegex(@"exporting manifest list (?<d>sha256:[0-9a-f]{64})", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"exporting manifest (?:list )?(?<d>sha256:[0-9a-f]{64})", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DigestPattern();
 
     [GeneratedRegex(@"^(?<n>[0-9]+(\.[0-9]+)?)(?<u>[KMG]i?B|kB)\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

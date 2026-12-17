@@ -38,6 +38,14 @@ public sealed class KomodoEngineTests : IDisposable
     private static BuildInstructions Build(bool web = false) => new("tickets", 7, Guid.NewGuid(), "ab", web ? new WebSettings(null, null, null) : null);
 
     [Fact]
+    public async Task T14_an_image_for_one_platform_is_named_by_its_manifest_line_the_first_real_build_printed_no_list()
+    {
+        _engine.Update("RunBuild", success: true, "#20 exporting to oci image format\n#20 exporting manifest " + Digest + "\n#20 exporting manifest " + Digest + " 0.0s done\n#20 exporting config sha256:7c180267f27b81f3f49ddd06ffe358efa3b65501ef3028e4afac59f535b073c4 0.1s done\n");
+        var result = await _adapter.BuildAsync(Build(), "/work/builds/1/src", default);
+        Assert.Equal(Digest, result.HostImageDigest);
+    }
+
+    [Fact]
     public async Task T14_a_build_asks_the_engine_as_the_wire_notes_say_and_returns_the_digest_of_the_log()
     {
         _engine.Update("RunBuild", success: true, BuildLog);
