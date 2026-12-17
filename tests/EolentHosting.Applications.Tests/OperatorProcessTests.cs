@@ -112,7 +112,7 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
     private void Start(IEngine engine, HttpClient? console = null)
     {
         var client = new ConsoleClient(console ?? _host.Operator());
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, new ServerProfile(), _work), engine, new FixedMemory(), Quick, TimeProvider.System, static _ => { });
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, new ServerProfile(), _work), engine, new FixedMemory(), Quick, new SkewedClock(_host.Clock.GetUtcNow() - DateTimeOffset.UtcNow), static _ => { });
         var stop = new CancellationTokenSource();
         _running.Add((stop, Task.Run(() => loop.RunAsync(stop.Token))));
     }
@@ -236,6 +236,12 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
         Assert.Contains("<Smtp__Password>", failed.GetProperty("logTail").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain(spy.Bodies, static b => b.Contains("smtp-secret-value-0451", StringComparison.Ordinal));
         Assert.Contains(spy.Bodies, static b => b.Contains("logTail", StringComparison.Ordinal) && b.Contains("Smtp__Password", StringComparison.Ordinal));
+    }
+
+    // Real time, shifted to the Console's clock: the Console refuses a report from the future (T12), and its test clock is two days back.
+    private sealed class SkewedClock(TimeSpan skew) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + skew;
     }
 
     private sealed class FixedMemory : ServerMemory
