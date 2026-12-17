@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using EolentHosting.Applications.Contracts;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Link;
+using EolentHosting.Operator.Proxy;
 using EolentHosting.Operator.Rendering;
 using EolentHosting.Operator.Source;
 
@@ -29,13 +30,27 @@ public static class FailureCodes
 
     /// <summary>Something went wrong that has no code of its own; the message is not sent, because it may quote a value.</summary>
     public const string TaskFailed = "Operator.Task.Failed";
+
+    /// <summary>The operator has no proxy or no way to look at domains: its settings do not name them.</summary>
+    public const string ProxyNotConfigured = "Operator.Proxy.NotConfigured";
+
+    /// <summary>The table of a routing task holds something the proxy's file may not hold.</summary>
+    public const string ProxyRefused = "Operator.Proxy.Refused";
 }
+
+/// <summary>What the operator needs for the addresses (B9): the proxy, the look at a domain, and the settings of the file it writes.</summary>
+/// <param name="Proxy">The proxy's admin API.</param>
+/// <param name="Domains">The check of an own domain.</param>
+/// <param name="Console">Where the Console is served, or null.</param>
+/// <param name="SocketPath">The admin socket's path, which the file names again so that the proxy keeps it.</param>
+/// <param name="AcmeEmail">The address for the certificate authority, or null.</param>
+public sealed record AddressSettings(IProxy Proxy, IDomainChecker Domains, ConsoleRoute? Console, string SocketPath, string? AcmeEmail);
 
 /// <summary>
 /// Does one task (PRD, T9, T13, T14): checks and unpacks the source, renders the deployment, asks the engine, and turns everything that goes wrong into a failure with a code and a log without secrets. It throws nothing
 /// except when the process is stopped.
 /// </summary>
-public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes)
+public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes, AddressSettings? addresses = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -68,6 +83,36 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                 case TaskKinds.Prune:
                     await engine.PruneAsync(InstructionReader.Read<PruneInstructions>(instructions), cancellationToken).ConfigureAwait(false);
                     return new TaskOutcome("Succeeded");
+                case TaskKinds.Routing:
+                    var routing = InstructionReader.Read<RoutingInstructions>(instructions);
+                    if (addresses is null)
+                    {
+                        return new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator has no proxy set.");
+                    }
+
+                    if (addresses.Console is null)
+                    {
+                        return new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator does not know the Console's address, and a table without it would take the Console off the proxy.");
+                    }
+
+                    string file;
+                    try
+                    {
+                        file = CaddyfileWriter.Write(routing.Routes, addresses.Console, addresses.SocketPath, addresses.AcmeEmail);
+                    }
+                    catch (ArgumentException refusal)
+                    {
+                        // The writer's messages name a kind of thing, never a value.
+                        return new TaskOutcome("Failed", FailureCodes.ProxyRefused, refusal.Message);
+                    }
+
+                    await addresses.Proxy.ApplyAsync(file, cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
+                case TaskKinds.DomainCheck:
+                    var check = InstructionReader.Read<DomainCheckInstructions>(instructions);
+                    return addresses is null
+                        ? new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator has no way to look at domains.")
+                        : new TaskOutcome("Succeeded", Result: Serialize(await addresses.Domains.CheckAsync(check, cancellationToken).ConfigureAwait(false)));
                 default:
                     return new TaskOutcome("Failed", FailureCodes.TaskUnsupported);
             }
@@ -87,6 +132,10 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
         catch (EngineException failure)
         {
             return new TaskOutcome("Failed", IsCode(failure.Code) ? failure.Code : EngineException.DefaultCode, scrubber.Clean(failure.Log), Serialize(failure.Partial));
+        }
+        catch (ProxyException failure)
+        {
+            return new TaskOutcome("Failed", ProxyException.Code, scrubber.Clean(failure.Message));
         }
         catch (ConsoleUnavailableException)
         {

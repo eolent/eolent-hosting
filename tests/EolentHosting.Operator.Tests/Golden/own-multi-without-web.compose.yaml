@@ -23,7 +23,9 @@ services:
         max-file: "5"
     stop_grace_period: "30s"
     networks:
-      - "app"
+      app:
+        aliases:
+          - "crm-2-host"
     environment:
       "APP_CONNECTION": "${APP_CONNECTION}"
       "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
@@ -59,7 +61,9 @@ services:
         max-file: "5"
     stop_grace_period: "30s"
     networks:
-      - "app"
+      app:
+        aliases:
+          - "crm-2-migrate"
     environment:
       "APP_CONNECTION": "${APP_CONNECTION}"
       "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
