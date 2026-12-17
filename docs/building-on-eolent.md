@@ -123,3 +123,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - The confirmation is a flag, not a list of what the newer migrations did: showing it needs the migration names between the two, which the Console does not have.
 
   - **A removal that failed** leaves the application wanted removed with `RemovedAt` empty, its short name held and a failed task on record. The operator's action is to ask again: the same remove request (with the name typed) queues a new removal task once none is open, and every step of it checks what is left (volumes, images, database, login) instead of depending on an earlier attempt.
+
+## Entry 14: step B8 is done (the whole deployment)
+
+- **What is there:** build with the system's own files, migrate, start, confirm, roll back (D3 to D7), start, stop and remove (A4, A5); each has a test that names its requirement (`TaskQueueTests`, `OperatorProcessTests`, `KomodoEngineTests`, `SystemFilesTests`).
+- **What is not proven:** everything the engine does. The acceptance is against a stand-in that answers as the engine's documentation says; the first run on a real server (B7c's trial) confirms or corrects `docs/plans/komodo-wire.md`, items 1 to 8.
+- **Gaps carried on:** the last backup before a removal (D3, waits for the backups module), waiting deployments are not cancelled by a removal (they refuse to start instead), the rollback confirmation is a flag without the list of newer migrations.

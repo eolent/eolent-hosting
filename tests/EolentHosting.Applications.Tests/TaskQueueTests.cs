@@ -163,7 +163,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         => Assert.Equal((status, code), (answer.Status, answer.Body.GetProperty("code").GetString()));
 
     [Fact]
-    public async Task D1_D9_D10_an_upload_is_built_deployed_and_can_be_followed()
+    public async Task D1_D6_D9_D10_an_upload_is_built_deployed_and_can_be_followed()
     {
         var path = await ApplicationAsync("tickets");
         var deployment = await DeployAsync(path);
