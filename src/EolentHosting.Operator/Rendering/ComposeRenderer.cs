@@ -54,6 +54,7 @@ public static class ComposeRenderer
 
         var values = Values(instructions);
         var host = HostEnvironment(application, server, instructions, values);
+        // Settings that only the web container reads have nowhere to go without one, and are ignored (PRD, F6).
         var web = instructions.WebImageDigest is null ? new SortedDictionary<string, string>(StringComparer.Ordinal) : WebEnvironment(values);
         var environment = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var variable in host.Concat(web))

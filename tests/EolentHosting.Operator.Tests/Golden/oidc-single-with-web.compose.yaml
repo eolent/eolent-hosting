@@ -25,14 +25,14 @@ services:
     networks:
       - "app"
     environment:
-      APP_CONNECTION: "${APP_CONNECTION}"
-      Authentication__Audience: "${Authentication__Audience}"
-      Authentication__Authority: "${Authentication__Authority}"
-      Eolent__DataProtection__ApplicationName: "${Eolent__DataProtection__ApplicationName}"
-      Eolent__DataProtection__KeysPath: "${Eolent__DataProtection__KeysPath}"
-      Identity__Bootstrap__TenantAdministrators__0: "${Identity__Bootstrap__TenantAdministrators__0}"
-      Smtp__Host: "${Smtp__Host}"
-      Smtp__Password: "${Smtp__Password}"
+      "APP_CONNECTION": "${APP_CONNECTION}"
+      "Authentication__Audience": "${Authentication__Audience}"
+      "Authentication__Authority": "${Authentication__Authority}"
+      "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
+      "Eolent__DataProtection__KeysPath": "${Eolent__DataProtection__KeysPath}"
+      "Identity__Bootstrap__TenantAdministrators__0": "${Identity__Bootstrap__TenantAdministrators__0}"
+      "Smtp__Host": "${Smtp__Host}"
+      "Smtp__Password": "${Smtp__Password}"
     volumes:
       - "keys:/keys"
   web:
@@ -67,8 +67,8 @@ services:
       timeout: "3s"
       retries: 3
     environment:
-      AUTHENTICATION_AUTHORITY: "${AUTHENTICATION_AUTHORITY}"
-      SITE_ADDRESS: "${SITE_ADDRESS}"
+      "AUTHENTICATION_AUTHORITY": "${AUTHENTICATION_AUTHORITY}"
+      "SITE_ADDRESS": "${SITE_ADDRESS}"
   migrate:
     image: "eolent-app/tickets-host@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     command:
@@ -98,9 +98,9 @@ services:
     networks:
       - "app"
     environment:
-      APP_CONNECTION: "${APP_CONNECTION}"
-      Eolent__DataProtection__ApplicationName: "${Eolent__DataProtection__ApplicationName}"
-      Eolent__DataProtection__KeysPath: "${Eolent__DataProtection__KeysPath}"
+      "APP_CONNECTION": "${APP_CONNECTION}"
+      "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
+      "Eolent__DataProtection__KeysPath": "${Eolent__DataProtection__KeysPath}"
     volumes:
       - "keys:/keys"
 networks:

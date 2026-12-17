@@ -114,8 +114,8 @@ internal static class ComposeWriter
         Line(text, 2, "environment:");
         foreach (var name in service.Environment)
         {
-            // The file names the variable; its value is in the environment of the stack (F5).
-            Line(text, 3, name + ": " + Quote("${" + name + "}"));
+            // The file names the variable; its value is in the environment of the stack (F5). The key is quoted like every other text, although a name is checked before it gets here.
+            Line(text, 3, Quote(name) + ": " + Quote("${" + name + "}"));
         }
 
         if (service.KeysMount)

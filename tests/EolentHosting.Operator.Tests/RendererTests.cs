@@ -339,7 +339,7 @@ public sealed class RendererTests
                 Assert.DoesNotContain(value, rendered.ComposeFile, StringComparison.Ordinal);
             }
 
-            var mentioned = rendered.ComposeFile.Split('\n').Where(static l => l.Contains(": \"${", StringComparison.Ordinal)).Select(static l => l.Trim().Split(':')[0]).Distinct().Order(StringComparer.Ordinal).ToList();
+            var mentioned = rendered.ComposeFile.Split('\n').Where(static l => l.Contains(": \"${", StringComparison.Ordinal)).Select(static l => l.Trim().Split(':')[0].Trim('"')).Distinct().Order(StringComparer.Ordinal).ToList();
             Assert.Equal([.. rendered.Environment.Keys], mentioned);
             Assert.DoesNotContain("pw-of-the-database", rendered.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain("smtp-secret-value", rendered.ToString(), StringComparison.Ordinal);
@@ -351,6 +351,16 @@ public sealed class RendererTests
     {
         Assert.Equal("Host=postgres;Port=5432;Username=app_crm_2;Password=\"p;w=\"\"x\"\" y\";Database=app_crm_2", ComposeRenderer.Render(Own(), Server).Environment["APP_CONNECTION"]);
         Assert.Equal("Host=postgres;Port=5432;Username=app_tickets;Password=pw-of-the-database;Database=app_tickets", ComposeRenderer.Render(Oidc(), Server).Environment["APP_CONNECTION"]);
+    }
+
+    [Fact]
+    public void F6_a_setting_for_the_web_container_is_ignored_when_there_is_no_web_image()
+    {
+        var settings = new Dictionary<string, string>(OidcSettings()) { ["WEB_CONNECT_ORIGINS"] = "https://api.example.test" };
+        var without = ComposeRenderer.Render(Oidc(web: null, settings: settings), Server);
+        Assert.DoesNotContain("WEB_CONNECT_ORIGINS", without.Environment.Keys);
+        Assert.DoesNotContain("SITE_ADDRESS", without.Environment.Keys);
+        Assert.Equal("https://api.example.test", ComposeRenderer.Render(Oidc(settings: settings), Server).Environment["WEB_CONNECT_ORIGINS"]);
     }
 
     [Fact]
