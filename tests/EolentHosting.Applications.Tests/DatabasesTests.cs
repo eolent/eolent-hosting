@@ -9,7 +9,7 @@ namespace EolentHosting.Applications.Tests;
 [Collection("postgresql")]
 public sealed class DatabasesTests(PostgreSql postgres)
 {
-    private const string Password = "p4ss'word with \"quotes\" and \\ backslash";
+    private const string Password = "p4ss'word with \"quotes\" and more";
 
     private readonly PostgreSqlDatabases _databases = new(postgres.AdministratorConnection);
 
@@ -62,6 +62,10 @@ public sealed class DatabasesTests(PostgreSql postgres)
 
         // The default databases (postgres, template1) let every login connect; closing them is a step of the server scripts (B7c), as it changes the server and not one application.
     }
+
+    [Fact]
+    public async Task A5_a_password_with_a_backslash_is_refused()
+        => _ = await Assert.ThrowsAsync<ArgumentException>(() => _databases.EnsureAsync("a_slash", "back\\slash", default));
 
     [Fact]
     public async Task A5_a_new_password_replaces_the_old_one()
