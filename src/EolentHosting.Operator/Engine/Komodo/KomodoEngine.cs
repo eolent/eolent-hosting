@@ -196,7 +196,7 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
 
         // Then the volumes that the project made, also when a first attempt already deleted the stack and failed later.
         var volumes = await client.CallAsync("read", "ListDockerVolumes", new JsonObject { ["server"] = settings.Server }, cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
-        foreach (var name in volumes.Select(static v => v?["name"]?.GetValue<string>()).OfType<string>().Where(n => n.StartsWith(stack + "_", StringComparison.Ordinal)))
+        foreach (var name in volumes.Select(static v => v?["name"]?.GetValue<string>()).OfType<string>().Where(n => n.StartsWith(stack + "_", StringComparison.Ordinal) || n == Names.KeysVolume(instructions.Application)))
         {
             var deleted = await client.RunAsync("DeleteVolume", new JsonObject { ["server"] = settings.Server, ["name"] = name }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
             if (!deleted.Success)
@@ -224,27 +224,31 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
         var keep = instructions.KeepReleases.ToHashSet();
         var images = await client.CallAsync("read", "ListDockerImages", new JsonObject { ["server"] = settings.Server }, cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
 
-        // The engine lists one name for an image that has several tags, so the tags are not read from the list: the releases that it names are, and each of them goes with all three tags the build gave it, and :latest.
+        // The engine lists one entry for an image that has several tags (a release built again from the same source is the same image) and names them all in "tags" (the first real server). Every tag that is ours is judged on its own; the entry's name is the fallback for an engine that lists no tags.
         var doomed = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var name in images.Select(static i => i?["name"]?.GetValue<string>()).OfType<string>())
+        foreach (var entry in images.OfType<JsonObject>())
         {
-            // Our images are <prefix>/<application>-host|web:<release>[.minor.patch] and :latest; anything else is not ours to remove.
-            // The kind must follow the application's name at once: the images of "shop-admin" begin with "shop-" too.
-            if (!name.StartsWith(repository, StringComparison.Ordinal)
-                || !(name[repository.Length..].StartsWith("host:", StringComparison.Ordinal) || name[repository.Length..].StartsWith("web:", StringComparison.Ordinal))
-                || name.Contains('@', StringComparison.Ordinal)
-                || TagOf(name) is not { } tag)
+            var tags = entry["tags"] is JsonArray listed ? listed.Select(static t => t?.GetValue<string>()).OfType<string>().ToList() : [];
+            if (tags.Count == 0 && entry["name"]?.GetValue<string>() is { } only)
             {
-                continue;
+                tags.Add(only);
             }
 
-            var image = name[..^(tag.Length + 1)];
-            _ = doomed.Add($"{image}:latest");
-            if (ReleaseOf(tag) is { } release && !keep.Contains(release))
+            foreach (var name in tags)
             {
-                foreach (var suffix in new[] { string.Empty, ".0", ".0.0" })
+                // Our images are <prefix>/<application>-host|web:<release>[.minor.patch] and :latest; anything else is not ours to remove.
+                // The kind must follow the application's name at once: the images of "shop-admin" begin with "shop-" too.
+                if (!name.StartsWith(repository, StringComparison.Ordinal)
+                    || !(name[repository.Length..].StartsWith("host:", StringComparison.Ordinal) || name[repository.Length..].StartsWith("web:", StringComparison.Ordinal))
+                    || name.Contains('@', StringComparison.Ordinal)
+                    || TagOf(name) is not { } tag)
                 {
-                    _ = doomed.Add($"{image}:{release.ToString(CultureInfo.InvariantCulture)}{suffix}");
+                    continue;
+                }
+
+                if (tag == "latest" || (ReleaseOf(tag) is { } release && !keep.Contains(release)))
+                {
+                    _ = doomed.Add(name);
                 }
             }
         }
@@ -453,13 +457,14 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
             throw new EngineException(EngineException.DefaultCode, outcome.Text);
         }
 
+        // An image for one platform is named "exporting manifest sha256:" (the first real build on a server); one with attestations or several platforms also has "exporting manifest list sha256:", which comes last.
         var matches = DigestPattern().Matches(outcome.Text);
         return matches.Count > 0
             ? matches[^1].Groups["d"].Value
             : throw new EngineException(EngineException.DefaultCode, "The build finished, but its log does not name the digest of the image.\n" + outcome.Text);
     }
 
-    [GeneratedRegex(@"exporting manifest list (?<d>sha256:[0-9a-f]{64})", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"exporting manifest (?:list )?(?<d>sha256:[0-9a-f]{64})", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DigestPattern();
 
     [GeneratedRegex(@"^(?<n>[0-9]+(\.[0-9]+)?)(?<u>[KMG]i?B|kB)\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

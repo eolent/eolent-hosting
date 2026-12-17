@@ -29,6 +29,15 @@ public sealed class SystemFilesTests : IDisposable
     }
 
     [Fact]
+    public void U7_the_hidden_metadata_files_of_the_Mac_tar_are_not_host_projects()
+    {
+        Write("src/Tickets.Host/Tickets.Host.csproj", "<Project/>");
+        Write("src/Tickets.Host/._Tickets.Host.csproj", "AppleDouble");
+        _ = SystemFiles.Apply(_root);
+        Assert.Contains("dotnet publish src/Tickets.Host ", File.ReadAllText(Path.Combine(_root, "Dockerfile")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void U7_what_the_upload_brought_instead_is_replaced_and_named()
     {
         Write("src/Tickets.Host/Tickets.Host.csproj", "<Project/>");

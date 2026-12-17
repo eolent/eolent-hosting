@@ -97,6 +97,8 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
         catch (Exception exception) when (exception is not OutOfMemoryException)
 #pragma warning restore CA1031
         {
+            // The operator's own log (for whoever runs the server) gets the type and the stack, never the message: a message may quote a value, and the scrubber may not know the deployment's secrets yet.
+            Console.Error.WriteLine("The task failed with " + exception.GetType().FullName + "\n" + exception.StackTrace);
             return new TaskOutcome("Failed", FailureCodes.TaskFailed, $"The task failed with {exception.GetType().Name}.");
         }
     }

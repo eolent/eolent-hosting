@@ -67,6 +67,12 @@ public static class SourceFolder
                 await using var disposeRead = read.ConfigureAwait(false);
                 await foreach (var entry in SourceArchive.ReadAsync(read, new ArchiveLimits(unpackedBytes, entries), cancellationToken).ConfigureAwait(false))
                 {
+                    // The Mac's tar adds a hidden file "._<name>" (metadata) next to each file. It is no part of the source, and a "._App.csproj" would be a second project to the build.
+                    if (AppleDouble.IsName(entry.Path))
+                    {
+                        continue;
+                    }
+
                     await WriteAsync(root, entry, cancellationToken).ConfigureAwait(false);
                 }
             }

@@ -41,7 +41,8 @@ public static class Program
         var profile = new ServerProfile(
             Environment.GetEnvironmentVariable("OPERATOR_IMAGE_PREFIX") is { Length: > 0 } prefix ? prefix : "eolent-app",
             Environment.GetEnvironmentVariable("OPERATOR_DATABASE_HOST") is { Length: > 0 } host ? host : "postgres",
-            int.TryParse(Environment.GetEnvironmentVariable("OPERATOR_DATABASE_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 5432);
+            int.TryParse(Environment.GetEnvironmentVariable("OPERATOR_DATABASE_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 5432,
+            Environment.GetEnvironmentVariable("OPERATOR_SHARED_NETWORK") is { Length: > 0 } shared ? shared : null);
         using var http = new HttpClient { BaseAddress = settings.ConsoleUrl, Timeout = TimeSpan.FromMinutes(30) };
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);

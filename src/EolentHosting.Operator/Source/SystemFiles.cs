@@ -80,8 +80,10 @@ public static class SystemFiles
     private static (string Directory, string Name) FindHost(string root)
     {
         var src = Path.Combine(root, "src");
+        // The Mac's tar adds a hidden file "._<name>" (metadata) next to each file: it is not a project.
         var hosts = Directory.Exists(src)
-            ? Directory.EnumerateFiles(src, "*.Host.csproj", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, AttributesToSkip = FileAttributes.ReparsePoint }).ToList()
+            ? Directory.EnumerateFiles(src, "*.Host.csproj", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, AttributesToSkip = FileAttributes.ReparsePoint })
+                .Where(static f => !AppleDouble.IsName(f)).ToList()
             : [];
         if (hosts.Count != 1)
         {
