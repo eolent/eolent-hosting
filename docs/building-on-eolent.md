@@ -136,6 +136,7 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **A choice:** the handlers get the queue through `IServiceProvider` inside `RoutingRequests`, because the queue needs every handler and three of them need to ask it for a task (a cycle in the container otherwise).
 - **The tests of the queue** pass over a routing task (they finish it and go on) unless a test asks for it: a change of what runs now always asks the proxy for something, and those tests are about other things. `N1_a_deployed_application_asks_the_proxy...` checks that it does.
 - **Gaps carried on:** the operator does not know these kinds yet (B9b), so a routing task stays unclaimed on a server whose operator is older; a domain that is active is not looked at again (the hourly look and the return to pending after 24 hours, N3); no way for a person to choose the primary address yet.
+- **Older operators:** an operator from before B9b does not know the two new task kinds: it claims them and fails them with `Operator.Task.Unsupported`, so a pending domain adds a failed row every 5 minutes until the operator is updated. Update the operator before the Console on a server that has domains.
 
 ## Entry 16: step B9b (the operator half of the addresses)
 
@@ -143,4 +144,3 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Settings of the operator:** `OPERATOR_PROXY_SOCKET`, `OPERATOR_SERVER_ADDRESSES` (comma separated), `OPERATOR_CONSOLE_HOST` with `OPERATOR_CONSOLE_UPSTREAM`, and `OPERATOR_ACME_EMAIL`. Without the first two a routing or check task fails with `Operator.Proxy.NotConfigured`.
 - **A choice:** the file always holds the Console's own address, and the admin socket is written into every file, because a configuration that leaves either out would take it away from the proxy.
 - **Gaps carried on:** nothing proves yet that a real Caddy takes this file (B9c does, on the server); the admin socket's file mode `0666` is safe only because the folder it is in is reachable by the operator's group alone.
-
