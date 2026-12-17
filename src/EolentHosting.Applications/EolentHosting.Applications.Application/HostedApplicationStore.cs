@@ -25,6 +25,9 @@ public interface IHostedApplicationStore
     /// <summary>The rows with these ids.</summary>
     Task<IReadOnlyList<HostedApplication>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>The tracked rows of the applications that are not removed and have one of these short names.</summary>
+    Task<IReadOnlyList<HostedApplication>> BySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken cancellationToken);
+
     /// <summary>The rows whose name or short name contains the text (the case does not matter), at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<HostedApplication>> SearchAsync(string text, int limit, CancellationToken cancellationToken);
 

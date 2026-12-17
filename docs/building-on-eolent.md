@@ -52,3 +52,11 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - The architecture rules know hosts and modules but not a second process; the rule that the operator uses only the Contracts is a test of this solution.
   - A host project that is not an ASP.NET application (a worker) has no template.
 
+
+## Entry 6: the Console's half of the operator's work (B6b1)
+
+- **What Eolent gave for free:** the tenant filter and the system actor that the dispatcher already used, `ConflictRetry` for the report, the check constraints in the model, and the manifest test that found the new operation at once.
+- **What we had to write:** the source endpoint (a stream that holds its scope until the answer is sent) and the report. A report names applications, not tenants, so the fourth query across tenants finds whose they are; the server's numbers are written wherever an application of the report is and in the built-in tenant.
+- **Gaps**, none filed yet:
+  - A host-wide row (the server's memory) has no home: every table is tenant-scoped, so the row is written once per tenant. A single deployment has one, which is what this product is.
+  - `Results.Stream` disposes the stream, but not the scope that opened it; a stream wrapper does it.

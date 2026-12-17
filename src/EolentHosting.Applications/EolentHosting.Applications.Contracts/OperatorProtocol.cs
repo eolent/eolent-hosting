@@ -125,3 +125,29 @@ public sealed record ApplicationInstructions(string Application, int Release);
 /// <param name="Application">The short name.</param>
 /// <param name="KeepReleases">The numbers of the releases whose images stay.</param>
 public sealed record PruneInstructions(string Application, IReadOnlyList<int> KeepReleases);
+
+/// <summary>What the operator says about one application (T10, T12).</summary>
+/// <param name="Application">The short name.</param>
+/// <param name="State">One of the observed states of the PRD, section 5.</param>
+/// <param name="DatabaseBytes">The size of its database; null when it was not measured.</param>
+/// <param name="KeyRingBytes">The size of its key ring; null when it was not measured.</param>
+public sealed record ReportedApplication(string? Application, string? State, long? DatabaseBytes = null, long? KeyRingBytes = null);
+
+/// <summary>The operator's report, every 15 seconds (T10, T12). No log text, no value.</summary>
+/// <param name="Server">The server.</param>
+/// <param name="ReportedAt">The operator's own time; an older report than the one kept is ignored.</param>
+/// <param name="MemoryTotalBytes">The server's memory.</param>
+/// <param name="MemoryFreeBytes">Its free part.</param>
+/// <param name="LimitsMegabytes">The sum of the memory limits of what it has started.</param>
+/// <param name="Applications">What runs.</param>
+public sealed record ServerReportRequest(string? Server, DateTimeOffset? ReportedAt, long? MemoryTotalBytes, long? MemoryFreeBytes, int? LimitsMegabytes, IReadOnlyList<ReportedApplication>? Applications);
+
+/// <summary>The answer to a report.</summary>
+/// <param name="Unknown">The short names it does not know; they were ignored and nothing was created.</param>
+public sealed record ServerReportAnswer(IReadOnlyList<string> Unknown);
+
+/// <summary>The source of a build, as the operator gets it (T9, T11).</summary>
+/// <param name="Content">The archive. The caller disposes it.</param>
+/// <param name="Sha256">Its checksum, lower-case hexadecimal digits.</param>
+/// <param name="Bytes">Its size.</param>
+public sealed record SourceFile(System.IO.Stream Content, string Sha256, long Bytes);

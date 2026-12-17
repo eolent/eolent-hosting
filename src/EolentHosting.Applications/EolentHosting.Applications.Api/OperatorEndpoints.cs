@@ -29,6 +29,12 @@ public static class OperatorEndpoints
     /// <summary>The header that carries it. Not <c>Authorization</c>, which belongs to the tokens of people.</summary>
     public const string CredentialHeader = "X-Operator-Credential";
 
+    /// <summary>The header with the task's claim token, for the source of a build (T11). Never in the address, where it would be logged.</summary>
+    public const string ClaimTokenHeader = "X-Claim-Token";
+
+    /// <summary>The header with the checksum of the archive (T11).</summary>
+    public const string ChecksumHeader = "X-Content-Sha256";
+
     /// <summary>The shortest credential (T7).</summary>
     public const int MinCredentialLength = 32;
 
@@ -56,7 +62,7 @@ public static class OperatorEndpoints
         // From here on the operator can reach this process.
         _ = endpoints.ServiceProvider.GetRequiredService<WatchStart>();
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(credential));
-        Map("/tasks/claim", static async (context, dispatcher) =>
+        Map("POST", "/tasks/claim", static async (context, dispatcher) =>
         {
             var server = (await context.ReadBodyAsync<ClaimRequest>().ConfigureAwait(false)).Server;
             if (string.IsNullOrEmpty(server))
@@ -67,17 +73,31 @@ public static class OperatorEndpoints
             // If the operator hangs up now, the claim is saved whole or not at all; one that it never heard of ends as lost.
             return await dispatcher.ClaimAsync(server, context.RequestAborted).ConfigureAwait(false) is { } task ? Results.Json(task) : Results.NoContent();
         });
-        Map("/tasks/{taskId}/heartbeat", static async (context, dispatcher) =>
+        Map("POST", "/tasks/{taskId}/heartbeat", static async (context, dispatcher) =>
             Results.Json(await dispatcher.HeartbeatAsync(TaskId(context), await context.ReadBodyAsync<TaskHeartbeat>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false)));
-        Map("/tasks/{taskId}/result", static async (context, dispatcher) =>
+        Map("POST", "/report", static async (context, dispatcher) =>
+            Results.Json(new ServerReportAnswer(await dispatcher.ReportAsync(await context.ReadBodyAsync<ServerReportRequest>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false))));
+        Map("GET", "/tasks/{taskId}/source", static async (context, dispatcher) =>
+        {
+            // Everything that is not a running build of this claim looks the same (T11).
+            if (!Guid.TryParse(context.Request.Headers[ClaimTokenHeader].ToString(), out var token) || !Guid.TryParse((string?)context.Request.RouteValues["taskId"], out var id))
+            {
+                throw EolentException.NotFound();
+            }
+
+            var source = await dispatcher.OpenSourceAsync(id, token, context.RequestAborted).ConfigureAwait(false) ?? throw EolentException.NotFound();
+            context.Response.Headers[ChecksumHeader] = source.Sha256;
+            return Results.Stream(source.Content, "application/gzip");
+        });
+        Map("POST", "/tasks/{taskId}/result", static async (context, dispatcher) =>
         {
             await dispatcher.ReportAsync(TaskId(context), await context.ReadBodyAsync<TaskReport>().ConfigureAwait(false), context.RequestAborted).ConfigureAwait(false);
             return Results.NoContent();
         });
         return endpoints;
 
-        void Map(string pattern, Func<HttpContext, IOperatorDispatcher, Task<IResult>> handler) => endpoints
-            .MapPost(Root + pattern, async (HttpContext context) =>
+        void Map(string method, string pattern, Func<HttpContext, IOperatorDispatcher, Task<IResult>> handler) => endpoints
+            .MapMethods(Root + pattern, [method], async (HttpContext context) =>
             {
                 // Hashed first, so that the comparison says nothing about the length either.
                 var given = SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Headers[CredentialHeader].ToString()));
