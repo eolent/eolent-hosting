@@ -24,6 +24,12 @@ jobs:
       - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release
+        env:
+          # The test containers come from a mirror of the official images (a registry of the cloud provider, no account needed), not from Docker Hub,
+          # which refused the shared addresses of the runners twice with "429 Too Many Requests". The reaper container exists to clean up after a
+          # crashed test run; a runner is thrown away after the job anyway.
+          EOLENT_TEST_POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres:17-alpine
+          TESTCONTAINERS_RYUK_DISABLED: "true"
       - name: The manifest operations of the modules match their code
         run: ASPNETCORE_ENVIRONMENT=Development dotnet run --no-build -c Release --project src/EolentHosting.Host -- --manifests=check
 
@@ -49,7 +55,7 @@ jobs:
       ASPNETCORE_ENVIRONMENT: Development
     services:
       postgres:
-        image: postgres:17-alpine
+        image: public.ecr.aws/docker/library/postgres:17-alpine # a mirror of the official image; see the test step above
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: eolenthosting

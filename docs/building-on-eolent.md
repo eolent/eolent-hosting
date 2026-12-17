@@ -40,4 +40,5 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - A question across tenants (what can be claimed on this server?) has no supported way: the filter cannot be lifted outside tests, so three small queries are raw SQL.
   - `IUnitOfWork` gives no consistent view of several reads. A row and its record, read one after the other, can come from before and after another process's change. The race tests found it; the queue now asks whether the row changed before it believes an error.
   - `.Idempotent()` saves its claim through the request's own unit of work, so such an operation cannot use `ConflictRetry` and answers "try again" instead.
+  - A test run that needs a Docker image pulls it anonymously from Docker Hub, which refuses the shared addresses of CI runners when it is busy (two reruns of one pull request failed this way). `PostgreSqlTestServer` takes an image name, so the mirror is set here; the kit could read it from the environment, and the template's CI could use a mirror from the start.
   - A job that runs every minute writes a row per run. They are kept for a week here instead of 30 days.
