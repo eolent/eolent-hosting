@@ -101,6 +101,9 @@ public sealed class ConsoleClient(HttpClient http)
 
     private const string Root = "/internal/v1/operator";
 
+    /// <summary>How long a small call (claim, heartbeat, result, report) may take. The client's own time limit is for the download of a source; a Console that accepts the connection and does not answer must not stop a heartbeat for that long.</summary>
+    public TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
     /// <summary>Asks for work; null when there is none.</summary>
@@ -153,11 +156,13 @@ public sealed class ConsoleClient(HttpClient http)
     private async Task<HttpResponseMessage> PostAsync(string path, object body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = JsonContent.Create(body, body.GetType(), options: Options) };
-        return await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false) ?? throw new ConsoleRefusedException(HttpStatusCode.NotFound);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(CallTimeout);
+        return await SendAsync(request, HttpCompletionOption.ResponseContentRead, deadline.Token, cancellationToken).ConfigureAwait(false) ?? throw new ConsoleRefusedException(HttpStatusCode.NotFound);
     }
 
     // Null only for 404 of the source, which is an answer and not a failure.
-    private async Task<HttpResponseMessage?> SendAsync(HttpRequestMessage request, HttpCompletionOption completion, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage?> SendAsync(HttpRequestMessage request, HttpCompletionOption completion, CancellationToken cancellationToken, CancellationToken? stop = null)
     {
         HttpResponseMessage response;
         try
@@ -168,7 +173,7 @@ public sealed class ConsoleClient(HttpClient http)
         {
             throw new ConsoleUnavailableException("The Console cannot be reached.", exception);
         }
-        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        catch (TaskCanceledException exception) when (!(stop ?? cancellationToken).IsCancellationRequested)
         {
             throw new ConsoleUnavailableException("The Console did not answer in time.", exception);
         }
