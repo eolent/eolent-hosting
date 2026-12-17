@@ -45,7 +45,6 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `signInMode` | text(10) | no | `oidc`, `own` (A2) |
 | `memoryMegabytes` | int | no | A6 |
 | `databaseMegabytes` | int | no | A8; default 5120 |
-| `databaseMegabytes` | int | no | A8. Added in step B6 |
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
 | `observedAt` | timestamp | yes | Of the operator's last report about it |
