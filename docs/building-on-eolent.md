@@ -95,3 +95,12 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Gaps**, none filed yet:
   - The address from the operator to `/health/ready` is a template in the operator's configuration (`OPERATOR_READINESS_URL`); how an application's container is reached depends on where the operator runs: B7c.
   - The interruption (D6) is the time from the start to the first ready answer, which counts the confirmation's polling interval too.
+
+## Entry 11: the system's own files (B8, U7)
+
+- **What Eolent gave for free:** the layout that makes it possible. Every Eolent application has one host project named `<Prefix>.Host` below `src` and a web project in `web/`, so the system's Dockerfile needs one word from the upload (the host's folder and assembly name), and the rest is the same for all of them. The Dockerfile, the web Dockerfile, the Caddyfile and the start script are the ones of this application's own template.
+- **What we had to write:** `SystemFiles` in the operator: after the source is unpacked and before anything is built it writes the system's `Dockerfile`, `.dockerignore`, `nuget.config` and (with a web project) `web/Dockerfile`, `web/.dockerignore`, `web/Caddyfile` and `web/scripts/start-web.sh`; it removes `deploy/`, every other `nuget.config` and every `.npmrc`; it names the files of the upload that were not the same (`BuildResult.DifferedFiles`). The host's project name goes into a Dockerfile, so only letters, digits, `.`, `-`, `_` are accepted; none or several host projects refuse the source.
+- **A decision:** the system's Caddyfile trusts the private ranges as proxies, which the trial of the engine showed is needed for the client's address and `https` to arrive through two proxies. This holds only while the network of an application holds no client we do not trust: each application has a network of its own (the renderer's rule), so a later deployment on a shared network must not inherit the assumption. The authority of the sign-in provider in the policy comes from the Console's settings through the renderer, not from the upload.
+- **Gaps**, none filed yet:
+  - The Console does not store `DifferedFiles` yet: it is in the result of the build task, and showing it with a deployment (U7) is the next slice.
+  - The Dockerfile has the .NET 10 SDK image and the web image Node 24 hard-coded, as in the application template; a newer Eolent version may need other bases (decide with the version policy).

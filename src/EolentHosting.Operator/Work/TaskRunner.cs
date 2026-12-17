@@ -114,8 +114,10 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                 await SourceFolder.UnpackAsync(download.Content, build.Sha256, Path.Combine(folder, "src"), unpackedBytes, cancellationToken).ConfigureAwait(false);
             }
 
+            // U7: the system's own files are written over the upload before anything is built.
+            var differed = SystemFiles.Apply(Path.Combine(folder, "src"));
             var result = await engine.BuildAsync(build, Path.Combine(folder, "src"), cancellationToken).ConfigureAwait(false);
-            return new TaskOutcome("Succeeded", Result: Serialize(result));
+            return new TaskOutcome("Succeeded", Result: Serialize(result with { DifferedFiles = differed }));
         }
         finally
         {
