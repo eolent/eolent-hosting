@@ -17,7 +17,8 @@ namespace EolentHosting.Applications.Application.Deployments;
 /// <summary>What a client sends to deploy: exactly one of the two.</summary>
 /// <param name="UploadId">An upload, which is built into a new release first.</param>
 /// <param name="ReleaseId">A release that is built.</param>
-public sealed record CreateDeployment(Guid? UploadId = null, Guid? ReleaseId = null);
+/// <param name="ConfirmMigrations">D7: for a rollback to a release that does not know the latest migration: the person confirms that the newer migrations only added things.</param>
+public sealed record CreateDeployment(Guid? UploadId = null, Guid? ReleaseId = null, bool ConfirmMigrations = false);
 
 /// <summary>What people ask for: deploy, cancel, start, stop (A4, D1, D2, D8). Each stores its record and its tasks in one transaction (T1).</summary>
 public sealed class DeploymentService(
@@ -46,9 +47,9 @@ public sealed class DeploymentService(
         DeploymentErrors.ThrowIfMissing(application, settings);
 
         var now = time.GetUtcNow();
-        var (release, reason) = request.ReleaseId is { } releaseId
-            ? await ExistingAsync(application, releaseId, settings, now, cancellationToken).ConfigureAwait(false)
-            : (await NewReleaseAsync(application, request.UploadId!.Value, now, cancellationToken).ConfigureAwait(false), DeploymentReasons.Deploy);
+        var (release, reason, confirmed) = request.ReleaseId is { } releaseId
+            ? await ExistingAsync(application, releaseId, request.ConfirmMigrations, settings, now, cancellationToken).ConfigureAwait(false)
+            : (await NewReleaseAsync(application, request.UploadId!.Value, now, cancellationToken).ConfigureAwait(false), DeploymentReasons.Deploy, false);
         await SupersedeAsync(application.Id, now, cancellationToken).ConfigureAwait(false);
 
         var deployment = new Deployment
@@ -57,6 +58,7 @@ public sealed class DeploymentService(
             ApplicationId = application.Id,
             ReleaseId = release.Id,
             Reason = reason,
+            MigrationsConfirmedAdditive = confirmed,
             RequestedBySubject = callers.Current?.Id.ToString(),
             CreatedAt = now,
             UpdatedAt = now,
@@ -137,7 +139,7 @@ public sealed class DeploymentService(
         await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<(Release Release, string Reason)> ExistingAsync(HostedApplication application, Guid releaseId, IReadOnlyList<ApplicationSetting> settings, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(Release Release, string Reason, bool MigrationsConfirmedAdditive)> ExistingAsync(HostedApplication application, Guid releaseId, bool confirmMigrations, IReadOnlyList<ApplicationSetting> settings, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var release = await deployments.ReleaseAsync(application.Id, releaseId, cancellationToken).ConfigureAwait(false) ?? throw new EolentValidationException([ValidationItem.Invalid("/releaseId")]);
         if (release.State != ReleaseStates.Built)
@@ -146,16 +148,32 @@ public sealed class DeploymentService(
         }
 
         var reason = DeploymentReasons.Deploy;
+        var confirmed = false;
         if (application.CurrentReleaseId is { } current)
         {
             var running = (await deployments.NumbersAsync([current], cancellationToken).ConfigureAwait(false))[current];
             reason = release.Number == running ? DeploymentReasons.ChangedSettings : release.Number < running ? DeploymentReasons.Rollback : DeploymentReasons.Deploy;
+
+            // D7: an earlier release is deployed at once when it knows the latest migration of the database; else the person confirms that the newer ones only added things.
+            if (reason == DeploymentReasons.Rollback)
+            {
+                var latest = (await deployments.ReleaseAsync(application.Id, current, cancellationToken).ConfigureAwait(false))?.LatestMigration;
+                if (latest != release.LatestMigration)
+                {
+                    if (!confirmMigrations)
+                    {
+                        throw ApplicationErrors.Conflict(DeploymentErrors.MigrationsNewer, ("release", release.Number), ("known", release.LatestMigration ?? "none"), ("latest", latest ?? "none"));
+                    }
+
+                    confirmed = true;
+                }
+            }
         }
 
         // The web project has other values built in than the ones that are set now: the same source is built again (C6).
         return release.WebSettingsDigest is { } built && built != WebValues.Digest(WebValues.Of(settings))
-            ? (await NewReleaseAsync(application, release.UploadId, now, cancellationToken).ConfigureAwait(false), reason)
-            : (release, reason);
+            ? (await NewReleaseAsync(application, release.UploadId, now, cancellationToken).ConfigureAwait(false), reason, confirmed)
+            : (release, reason, confirmed);
     }
 
     private async Task<Release> NewReleaseAsync(HostedApplication application, Guid uploadId, DateTimeOffset now, CancellationToken cancellationToken)

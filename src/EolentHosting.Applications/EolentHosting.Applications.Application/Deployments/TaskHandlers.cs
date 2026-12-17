@@ -93,7 +93,7 @@ public sealed class BuildHandler(IHostedApplicationStore applications, IDeployme
                     throw new EolentValidationException([ValidationItem.Invalid("/result")]);
                 }
 
-                release.FinishBuild(result.HostImageDigest!, result.WebImageDigest, ended.LogTail, now);
+                release.FinishBuild(result.HostImageDigest!, result.WebImageDigest, ended.LogTail, result.DifferedFiles, now);
                 outbox.Publish(DeploymentEvents.ReleaseBuilt, application, release);
                 break;
             case TaskOutcomes.Cancelled:

@@ -22,6 +22,7 @@ public sealed record ReleaseResponse(
     Guid UploadId,
     string State,
     string? LatestMigration,
+    IReadOnlyList<string> DifferedFiles,
     string? FailureCode,
     string? BuildLogTail,
     DateTimeOffset? BuildStartedAt,
@@ -50,6 +51,7 @@ public sealed record DeploymentResponse(
     int Release,
     Guid? PreviousReleaseId,
     string Reason,
+    bool MigrationsConfirmedAdditive,
     string State,
     string? Step,
     IReadOnlyList<DeploymentStepResponse> Steps,
@@ -242,7 +244,7 @@ public static class DeploymentEndpoints
         return Show(deployment, release.Number, log, await AddressAsync(application, context, settings).ConfigureAwait(false));
     }
 
-    private static ReleaseResponse Show(Release r, string? log) => new(r.Id, r.Number, r.UploadId, r.State, r.LatestMigration, r.FailureCode, log, r.BuildStartedAt, r.BuildFinishedAt, r.Version, r.CreatedAt, r.UpdatedAt);
+    private static ReleaseResponse Show(Release r, string? log) => new(r.Id, r.Number, r.UploadId, r.State, r.LatestMigration, r.DifferedFiles, r.FailureCode, log, r.BuildStartedAt, r.BuildFinishedAt, r.Version, r.CreatedAt, r.UpdatedAt);
 
     private static DeploymentResponse Show(Deployment d, int release, string? log, string? address) => new(
         d.Id,
@@ -250,6 +252,7 @@ public static class DeploymentEndpoints
         release,
         d.PreviousReleaseId,
         d.Reason,
+        d.MigrationsConfirmedAdditive,
         d.State,
         d.Step,
         [.. d.StepTimes.Select(static s => new DeploymentStepResponse(s.Step, s.StartedAt, s.FinishedAt))],

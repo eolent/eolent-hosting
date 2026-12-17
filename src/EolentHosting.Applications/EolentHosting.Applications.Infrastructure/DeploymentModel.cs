@@ -40,6 +40,7 @@ public sealed class DeploymentModel : IModuleModel
             entity.Property(static e => e.HostImageDigest).HasMaxLength(100);
             entity.Property(static e => e.WebImageDigest).HasMaxLength(100);
             entity.Property(static e => e.LatestMigration).HasMaxLength(200);
+            entity.Property(static e => e.DifferedFiles).IsRequired();
             entity.Property(static e => e.FailureCode).HasMaxLength(100);
             entity.Property(static e => e.BuildLogTail).HasMaxLength(Release.LogLength);
             entity.HasOne<HostedApplication>().WithMany().HasForeignKey(static e => e.ApplicationId).OnDelete(DeleteBehavior.Restrict);
