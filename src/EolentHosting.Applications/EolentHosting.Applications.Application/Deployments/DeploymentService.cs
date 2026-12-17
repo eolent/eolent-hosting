@@ -118,6 +118,31 @@ public sealed class DeploymentService(
         await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Takes an application off the server (A5). The person types the short name again. The application is removed for every other change from now on; its short name is free again when the task has finished. The same request again adds nothing.</summary>
+    public async Task RemoveAsync(HostedApplication application, string? typedName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!string.Equals(typedName, application.Slug, StringComparison.Ordinal))
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("/name")]);
+        }
+
+        // Finished means RemovedAt: a removal that failed is asked for again by the same request, once no removal is open.
+        if (application.RemovedAt is not null)
+        {
+            return;
+        }
+
+        if ((await tasks.OpenForAsync([application.Id], cancellationToken).ConfigureAwait(false)).Any(static t => t.Kind == TaskKinds.Remove))
+        {
+            return;
+        }
+
+        application.Want(WantedStates.Removed, time.GetUtcNow());
+        await queue.RequestAsync(application.Id, TaskKinds.Remove, application.Id, null, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<(Release Release, string Reason)> ExistingAsync(HostedApplication application, Guid releaseId, IReadOnlyList<ApplicationSetting> settings, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var release = await deployments.ReleaseAsync(application.Id, releaseId, cancellationToken).ConfigureAwait(false) ?? throw new EolentValidationException([ValidationItem.Invalid("/releaseId")]);

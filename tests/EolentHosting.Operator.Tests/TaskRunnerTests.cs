@@ -169,12 +169,12 @@ public sealed class TaskRunnerTests : IDisposable
     public async Task T9_start_stop_and_prune_are_done_by_the_engine()
     {
         var runner = Runner();
-        foreach (var (kind, instructions) in new (string, object)[] { (TaskKinds.Start, new ApplicationInstructions("tickets", 3)), (TaskKinds.Stop, new ApplicationInstructions("tickets", 3)), (TaskKinds.Prune, new PruneInstructions("tickets", [3, 2])) })
+        foreach (var (kind, instructions) in new (string, object)[] { (TaskKinds.Start, new ApplicationInstructions("tickets", 3)), (TaskKinds.Stop, new ApplicationInstructions("tickets", 3)), (TaskKinds.Prune, new PruneInstructions("tickets", [3, 2])), (TaskKinds.Remove, new RemoveInstructions("tickets")) })
         {
             Assert.Equal("Succeeded", (await runner.RunAsync(Claim(kind, instructions), CancellationToken.None)).Outcome);
         }
 
-        Assert.Equal(["start", "stop", "prune"], _engine.Log);
+        Assert.Equal(["start", "stop", "prune", "remove"], _engine.Log);
     }
 
     [Fact]
@@ -239,6 +239,13 @@ public sealed class TaskRunnerTests : IDisposable
         {
             Calls++;
             Log.Add("prune");
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveAsync(RemoveInstructions instructions, CancellationToken cancellationToken)
+        {
+            Calls++;
+            Log.Add("remove");
             return Task.CompletedTask;
         }
 

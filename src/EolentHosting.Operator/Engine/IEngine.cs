@@ -71,6 +71,9 @@ public interface IEngine
     /// <summary>Deletes the images that no kept release needs.</summary>
     Task PruneAsync(PruneInstructions instructions, CancellationToken cancellationToken);
 
+    /// <summary>Takes the application off the server for good (A5): the stack with its volumes, every image, the database and its login. Nothing is left, and what is gone already is no failure.</summary>
+    Task RemoveAsync(RemoveInstructions instructions, CancellationToken cancellationToken);
+
     /// <summary>What runs now.</summary>
     Task<EngineObservation> ObserveAsync(CancellationToken cancellationToken);
 }
@@ -95,6 +98,9 @@ public sealed class NoEngine : IEngine
 
     /// <inheritdoc />
     public Task PruneAsync(PruneInstructions instructions, CancellationToken cancellationToken) => throw new EngineException(Code);
+
+    /// <inheritdoc/>
+    public Task RemoveAsync(RemoveInstructions instructions, CancellationToken cancellationToken) => throw new EngineException(Code);
 
     /// <inheritdoc />
     public Task<EngineObservation> ObserveAsync(CancellationToken cancellationToken) => Task.FromResult(new EngineObservation([], 0));

@@ -30,6 +30,11 @@
       "parent": "Applications.Applications"
     },
     {
+      "name": "Applications.Applications.Remove",
+      "displayName": "Remove applications",
+      "parent": "Applications.Applications"
+    },
+    {
       "name": "Applications.Settings",
       "displayName": "Settings of applications"
     },
@@ -141,6 +146,15 @@
       "path": "/api/v1/applications/{applicationId}",
       "description": "Change the name, the memory limit, the size limit of the database or, before the first deployment, the modes of an application (JSON Merge Patch).",
       "permission": "Applications.Applications.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsApplicationsRemove",
+      "method": "POST",
+      "path": "/api/v1/applications/{applicationId}/actions/remove",
+      "description": "Remove an application for good: its containers, database, login, volumes and images. The body holds the short name again. The application changes no more from now on; its short name is free again when the removal has finished (the list of its tasks shows it). The record and its history stay.",
+      "permission": "Applications.Applications.Remove",
       "tenancy": "tenantScoped",
       "entity": "HostedApplication"
     },
@@ -418,6 +432,12 @@
       "direction": "publishes",
       "entity": "HostedApplication",
       "description": "An application was stopped. The data holds its id and short name."
+    },
+    {
+      "name": "applications.application.removed",
+      "direction": "publishes",
+      "entity": "HostedApplication",
+      "description": "The removal of an application finished. The data holds its id and short name."
     },
     {
       "name": "applications.release.built",

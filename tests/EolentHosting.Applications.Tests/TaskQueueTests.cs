@@ -507,6 +507,48 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A5_an_application_is_removed_when_its_name_is_typed_again_and_its_short_name_is_free_when_the_removal_has_finished()
+    {
+        var path = await ApplicationAsync("tickets");
+        await DeployAsync(path);
+        await RunAsync();
+
+        var wrong = await PostAsync(path + "/actions/remove", new { name = "ticket" });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("Running", Text((await GetAsync(path)), "wantedState"));
+
+        var removed = await PostAsync(path + "/actions/remove", new { name = "tickets" });
+        Assert.Equal(HttpStatusCode.Accepted, removed.Status);
+        Assert.Equal("Removed", Text(removed.Body, "wantedState"));
+        Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(path + "/actions/remove", new { name = "tickets" })).Status);
+
+        // The name is not free before the task has finished, and nothing about the application changes any more.
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
+        Refused(HttpStatusCode.Conflict, "Applications.Applications.Removed", await PostAsync(path + "/actions/stop"));
+
+        var task = await NextAsync(TaskKinds.Remove);
+        Assert.Equal("tickets", Text(task.GetProperty("instructions"), "application"));
+        await DoneAsync(task);
+        Assert.Null(await ClaimAsync());
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
+    }
+
+    [Fact]
+    public async Task A5_a_removal_that_failed_is_asked_for_again_by_the_same_request()
+    {
+        var path = await ApplicationAsync("tickets");
+        await DeployAsync(path);
+        await RunAsync();
+        await PostAsync(path + "/actions/remove", new { name = "tickets" });
+        Assert.Equal(HttpStatusCode.NoContent, (await ReportAsync(await NextAsync(TaskKinds.Remove), "Failed", failureCode: "Operator.Engine.Failed")).Status);
+        Assert.Null(await ClaimAsync());
+
+        Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(path + "/actions/remove", new { name = "tickets" })).Status);
+        await DoneAsync(await NextAsync(TaskKinds.Remove));
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
+    }
+
+    [Fact]
     public async Task A4_an_application_is_stopped_and_started_and_the_tasks_show_it()
     {
         var path = await ApplicationAsync("tickets");
