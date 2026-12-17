@@ -136,7 +136,7 @@ public sealed class KomodoEngineTests : IDisposable
     [Fact]
     public async Task R4_prune_removes_the_images_of_this_application_that_no_kept_release_needs_and_nothing_else()
     {
-        _engine.Images.AddRange(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:6.0.0", "eolent-app/tickets-web:6", "eolent-app/tickets-host:latest", "eolent-app/other-host:5", "postgres:18", "eolent-app/tickets-host@sha256:abc"]);
+        _engine.Images.AddRange(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:6.0.0", "eolent-app/tickets-web:6", "eolent-app/tickets-host:latest", "eolent-app/other-host:5", "eolent-app/tickets-admin-host:5", "eolent-app/tickets-admin-web:latest", "postgres:18", "eolent-app/tickets-host@sha256:abc"]);
         _engine.Update("DeleteImage", success: true, string.Empty);
         await _adapter.PruneAsync(new PruneInstructions("tickets", [6]), default);
         Assert.Equal(["eolent-app/tickets-host:5", "eolent-app/tickets-host:5.0", "eolent-app/tickets-host:5.0.0", "eolent-app/tickets-host:latest", "eolent-app/tickets-web:latest"], _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!).ToArray());
