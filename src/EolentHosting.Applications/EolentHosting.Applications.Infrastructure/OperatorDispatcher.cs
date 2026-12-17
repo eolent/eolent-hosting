@@ -114,7 +114,7 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
     /// <inheritdoc />
     public async Task<IReadOnlyList<string>> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken)
     {
-        OperatorReportService.Validate(report);
+        OperatorReportService.Validate(report, time.GetUtcNow());
         var slugs = (report.Applications ?? []).Select(static a => a.Application!).ToList();
         List<ApplicationOwner> owners;
         var scope = scopes.CreateAsyncScope();
@@ -276,6 +276,8 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
     // The file, and the scope that read the rows, are let go together when the answer is sent.
     private sealed class ScopedStream(System.IO.Stream inner, AsyncServiceScope scope) : System.IO.Stream
     {
+        private bool _disposed;
+
         public override bool CanRead => inner.CanRead;
 
         public override bool CanSeek => false;
@@ -304,15 +306,21 @@ public sealed partial class OperatorDispatcher(IServiceScopeFactory scopes, Watc
 
         public override async ValueTask DisposeAsync()
         {
-            await inner.DisposeAsync().ConfigureAwait(false);
-            await scope.DisposeAsync().ConfigureAwait(false);
+            if (!_disposed)
+            {
+                _disposed = true;
+                await inner.DisposeAsync().ConfigureAwait(false);
+                await scope.DisposeAsync().ConfigureAwait(false);
+            }
+
             await base.DisposeAsync().ConfigureAwait(false);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_disposed)
             {
+                _disposed = true;
                 inner.Dispose();
                 scope.Dispose();
             }
