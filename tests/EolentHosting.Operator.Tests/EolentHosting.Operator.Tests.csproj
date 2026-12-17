@@ -16,6 +16,9 @@
     <ProjectReference Include="..\..\src\EolentHosting.Operator\EolentHosting.Operator.csproj" />
     <!-- Only for the test that the operator's own list of reserved names equals the Console's. -->
     <ProjectReference Include="..\..\src\EolentHosting.Applications\EolentHosting.Applications.Domain\EolentHosting.Applications.Domain.csproj" />
+    <!-- Only for the archives of the tests, which the Console's tests build too: one helper makes the hostile archives that both readers must refuse. -->
+    <ProjectReference Include="..\..\src\EolentHosting.Applications\EolentHosting.Applications.Application\EolentHosting.Applications.Application.csproj" />
+    <Compile Include="..\EolentHosting.Applications.Tests\Archives.cs" Link="Archives.cs" />
   </ItemGroup>
 
   <!-- The golden files are read from the folder of the sources, so that a change can be written back to them. -->

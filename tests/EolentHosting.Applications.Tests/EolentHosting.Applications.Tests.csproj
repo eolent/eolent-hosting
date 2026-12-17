@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\EolentHosting.Applications\EolentHosting.Applications\EolentHosting.Applications.csproj" />
+    <!-- The operator process runs against the real Console here (PRD, T9 to T14); no source project references it. -->
+    <ProjectReference Include="..\..\src\EolentHosting.Operator\EolentHosting.Operator.csproj" />
   </ItemGroup>
 
   <ItemGroup>

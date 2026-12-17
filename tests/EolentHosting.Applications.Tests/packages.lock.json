@@ -658,6 +658,12 @@
           "EolentHosting.Applications.Domain": "[1.0.0, )"
         }
       },
+      "eolenthosting.operator": {
+        "type": "Project",
+        "dependencies": {
+          "EolentHosting.Applications.Contracts": "[1.0.0, )"
+        }
+      },
       "Eolent.Kernel": {
         "type": "CentralTransitive",
         "requested": "[0.2.0-alpha.9, )",

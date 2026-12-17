@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using EolentHosting.Applications.Contracts;
+using EolentHosting.Operator.Engine;
+using EolentHosting.Operator.Link;
+using EolentHosting.Operator.Rendering;
+using EolentHosting.Operator.Source;
+
+namespace EolentHosting.Operator.Work;
+
+/// <summary>How a task ended, as the operator reports it.</summary>
+/// <param name="Outcome"><c>Succeeded</c>, <c>Failed</c> or <c>Cancelled</c>.</param>
+/// <param name="FailureCode">A stable code in three parts, for a failure.</param>
+/// <param name="LogTail">The end of the log, without any secret value.</param>
+/// <param name="Result">What the kind reports.</param>
+public sealed record TaskOutcome(string Outcome, string? FailureCode = null, string? LogTail = null, JsonElement? Result = null);
+
+/// <summary>The failure codes of the operator itself (PRD, T14).</summary>
+public static class FailureCodes
+{
+    /// <summary>The source cannot be fetched: the Console gave none.</summary>
+    public const string SourceUnavailable = "Operator.Source.Unavailable";
+
+    /// <summary>The kind of the task is not one that this operator knows.</summary>
+    public const string TaskUnsupported = "Operator.Task.Unsupported";
+
+    /// <summary>Something went wrong that has no code of its own; the message is not sent, because it may quote a value.</summary>
+    public const string TaskFailed = "Operator.Task.Failed";
+}
+
+/// <summary>
+/// Does one task (PRD, T9, T13, T14): checks and unpacks the source, renders the deployment, asks the engine, and turns everything that goes wrong into a failure with a code and a log without secrets. It throws nothing
+/// except when the process is stopped.
+/// </summary>
+public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes)
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Does the task. A stop of the process or a cancel by the Console ends it as <c>Cancelled</c>.</summary>
+    public async Task<TaskOutcome> RunAsync(ClaimedTask task, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        // A build has no secret to scrub: BuildInstructions has no field for one, the engine gets none and skips its own stored variables (R1, the trial). Only a deployment carries secrets, and its scrubber replaces this one below.
+        var scrubber = new Scrubber(null);
+        try
+        {
+            var instructions = task.Instructions is JsonElement element ? element : JsonSerializer.SerializeToElement(task.Instructions, Options);
+            switch (task.Kind)
+            {
+                case TaskKinds.Build:
+                    return await BuildAsync(task, InstructionReader.Read<BuildInstructions>(instructions), cancellationToken).ConfigureAwait(false);
+                case TaskKinds.Deploy:
+                    var deploy = InstructionReader.Read<DeployInstructions>(instructions);
+                    scrubber = new Scrubber(deploy.Secrets);
+                    return await DeployAsync(deploy, scrubber, cancellationToken).ConfigureAwait(false);
+                case TaskKinds.Start:
+                    await engine.StartAsync(InstructionReader.Read<ApplicationInstructions>(instructions), cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
+                case TaskKinds.Stop:
+                    await engine.StopAsync(InstructionReader.Read<ApplicationInstructions>(instructions), cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
+                case TaskKinds.Prune:
+                    await engine.PruneAsync(InstructionReader.Read<PruneInstructions>(instructions), cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
+                default:
+                    return new TaskOutcome("Failed", FailureCodes.TaskUnsupported);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new TaskOutcome("Cancelled");
+        }
+        catch (RenderRefusedException refusal)
+        {
+            return new TaskOutcome("Failed", RenderRefusedException.Code, $"The instructions are refused at {scrubber.Clean(refusal.Field)}.");
+        }
+        catch (SourceRefusedException refusal)
+        {
+            return new TaskOutcome("Failed", SourceRefusedException.Code, scrubber.Clean(refusal.Message));
+        }
+        catch (EngineException failure)
+        {
+            return new TaskOutcome("Failed", IsCode(failure.Code) ? failure.Code : EngineException.DefaultCode, scrubber.Clean(failure.Log), Serialize(failure.Partial));
+        }
+        catch (ConsoleUnavailableException)
+        {
+            // The source could not be fetched because the Console went away; the task is not repeated by itself (T6), so it says so.
+            return new TaskOutcome("Failed", FailureCodes.SourceUnavailable);
+        }
+#pragma warning disable CA1031 // Whatever else goes wrong ends this task and nothing else; its message may quote a value, so only its type is said.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            return new TaskOutcome("Failed", FailureCodes.TaskFailed, $"The task failed with {exception.GetType().Name}.");
+        }
+    }
+
+    private async Task<TaskOutcome> BuildAsync(ClaimedTask task, BuildInstructions build, CancellationToken cancellationToken)
+    {
+        // A folder of this task alone, gone when it ends, whatever happens.
+        var folder = Path.Combine(Path.GetFullPath(workFolder), "builds", task.TaskId.ToString("N"));
+        try
+        {
+            using (var download = await console.OpenSourceAsync(task.TaskId, task.ClaimToken, cancellationToken).ConfigureAwait(false))
+            {
+                if (download is null)
+                {
+                    return new TaskOutcome("Failed", FailureCodes.SourceUnavailable);
+                }
+
+                await SourceFolder.UnpackAsync(download.Content, build.Sha256, Path.Combine(folder, "src"), unpackedBytes, cancellationToken).ConfigureAwait(false);
+            }
+
+            var result = await engine.BuildAsync(build, Path.Combine(folder, "src"), cancellationToken).ConfigureAwait(false);
+            return new TaskOutcome("Succeeded", Result: Serialize(result));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    private async Task<TaskOutcome> DeployAsync(DeployInstructions deploy, Scrubber scrubber, CancellationToken cancellationToken)
+    {
+        // Everything is checked before the engine is asked for anything (F2, F3).
+        var rendered = ComposeRenderer.Render(deploy, profile);
+        try
+        {
+            var result = await engine.DeployAsync(deploy, rendered, cancellationToken).ConfigureAwait(false);
+            return new TaskOutcome("Succeeded", Result: Serialize(result));
+        }
+        catch (EngineException failure)
+        {
+            return new TaskOutcome("Failed", IsCode(failure.Code) ? failure.Code : EngineException.DefaultCode, scrubber.Clean(failure.Log), Serialize(failure.Partial));
+        }
+    }
+
+    private static JsonElement? Serialize(object? result) => result is null ? null : JsonSerializer.SerializeToElement(result, result.GetType(), Options);
+
+    // Three parts of letters, separated by dots: what the Console accepts as a failure code.
+    private static bool IsCode(string code) => code.Split('.') is { Length: 3 } parts && Array.TrueForAll(parts, static p => p.Length > 0 && char.IsAsciiLetter(p[0]) && Array.TrueForAll([.. p], char.IsAsciiLetterOrDigit));
+}
