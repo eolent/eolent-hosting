@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Operator</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- CA1716: "Operator" is a keyword of Visual Basic. The name is the product's own and nothing here is called from Visual Basic. -->
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+    <Description>The operator: the process that does the work of the Console on a server. It knows the Console only through the Contracts of the applications module.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EolentHosting.Applications\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -895,6 +895,13 @@
           "OpenTelemetry.Instrumentation.Http": "[1.21.0, )"
         }
       },
+      "eolenthosting.operator": {
+        "type": "Project",
+        "dependencies": {
+          "EolentHosting.Applications.Contracts": "[1.0.0, )",
+          "EolentHosting.Applications.Domain": "[1.0.0, )"
+        }
+      },
       "Eolent.Audit": {
         "type": "CentralTransitive",
         "requested": "[0.2.0-alpha.9, )",

@@ -1,0 +1,74 @@
+name: "eolent-crm-2"
+services:
+  host:
+    image: "eolent-app/crm-2-host@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+    restart: "unless-stopped"
+    init: true
+    user: "1654:1654"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    cpus: 1
+    mem_limit: "1024m"
+    memswap_limit: "1024m"
+    tmpfs:
+      - "/tmp:size=256m,mode=1777,nosuid,nodev"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    stop_grace_period: "30s"
+    networks:
+      - "app"
+    environment:
+      APP_CONNECTION: "${APP_CONNECTION}"
+      Eolent__DataProtection__ApplicationName: "${Eolent__DataProtection__ApplicationName}"
+      Eolent__DataProtection__KeysPath: "${Eolent__DataProtection__KeysPath}"
+      Feature__Beta: "${Feature__Beta}"
+      Tokens__SigningKey: "${Tokens__SigningKey}"
+    volumes:
+      - "keys:/keys"
+  migrate:
+    image: "eolent-app/crm-2-host@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+    command:
+      - "--migrate"
+    profiles:
+      - "migrate"
+    restart: "no"
+    init: true
+    user: "1654:1654"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    cpus: 1
+    mem_limit: "1024m"
+    memswap_limit: "1024m"
+    tmpfs:
+      - "/tmp:size=256m,mode=1777,nosuid,nodev"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    stop_grace_period: "30s"
+    networks:
+      - "app"
+    environment:
+      APP_CONNECTION: "${APP_CONNECTION}"
+      Eolent__DataProtection__ApplicationName: "${Eolent__DataProtection__ApplicationName}"
+      Eolent__DataProtection__KeysPath: "${Eolent__DataProtection__KeysPath}"
+    volumes:
+      - "keys:/keys"
+networks:
+  app:
+    name: "eolent-crm-2"
+volumes:
+  keys:
+    name: "eolent-crm-2-keys"

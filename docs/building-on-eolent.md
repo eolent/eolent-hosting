@@ -41,3 +41,13 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - `IUnitOfWork` gives no consistent view of several reads. A row and its record, read one after the other, can come from before and after another process's change. The race tests found it; the queue now asks whether the row changed before it believes an error.
   - `.Idempotent()` saves its claim through the request's own unit of work, so such an operation cannot use `ConflictRetry` and answers "try again" instead.
   - A job that runs every minute writes a row per run. They are kept for a week here instead of 30 days.
+
+## Entry 5: the renderer (B6a)
+
+- **What Eolent gave for free:** the layer rules that make the operator a separate project, the Contracts project that holds the types both processes share, and the analyzers, which found two real mistakes in the first version (a class with one static method, a name that ends in `Stack`).
+- **What we had to write:** all of it. Eolent has no notion of a second process that does a module's work on a server, and none of a boundary that must refuse what its own caller says. The renderer has its own copy of the rules for names, a strict reader of instructions, a closed model of what the file can hold, and a writer that quotes every text. Its tests are golden files plus one test for each refusal.
+- **A mistake the tests found:** the first version put the web container's variables into the environment of an application that has no web project.
+- **Gaps**, none filed yet:
+  - The architecture rules know hosts and modules but not a second process; the rule that the operator uses only the Contracts is a test of this solution.
+  - A host project that is not an ASP.NET application (a worker) has no template.
+
