@@ -113,3 +113,13 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
   - The last backup before a removal (A5, backups B3) is the point where a module puts a task before the removal; the `backups` module does not exist yet, so the step is skipped as D3 allows.
   - The engine calls for removing are read from its documentation, not tried: `komodo-wire.md` item 8 and `TRIAL.md` of the deployment repository have to confirm them on the server.
   - A deployment that waits or runs when the removal is asked for is not cancelled; its tasks end in a failure because the application is removed (`Applications.Applications.Removed`).
+
+## Entry 13: rollback needs a confirmation, and the release says what the system did not use (B8, D7, U7)
+
+- **What Eolent gave for free:** the migration history the operator already reads (`latestMigration` of a release is the database's latest migration after its first successful deployment, R3), the error catalogue with its two-language-ready texts, and the entity migration command.
+- **What we had to write:** `confirmMigrations` in the body of a deployment of an earlier release. The release being deployed is compared with the running one by `latestMigration`; when they differ the Console answers `409 Applications.Deployments.MigrationsNewer` (with the three migration names in the text) unless the body confirms, and the confirmation is recorded on the deployment (`migrationsConfirmedAdditive`). A release that was never deployed has no recorded migration and so asks for the confirmation too. `Release.DifferedFiles` stores what the operator reported after the system's own build files were used (U7) and the release response shows it.
+- **A choice:** the comparison is of the two recorded migration ids as text, not of their order: the Console cannot know whether a different id is older or newer, and either way the person confirms. The system never migrates a database back.
+- **Gaps**, none filed yet:
+  - The confirmation is a flag, not a list of what the newer migrations did: showing it needs the migration names between the two, which the Console does not have.
+
+  - **A removal that failed** leaves the application wanted removed with `RemovedAt` empty, its short name held and a failed task on record. The operator's action is to ask again: the same remove request (with the name typed) queues a new removal task once none is open, and every step of it checks what is left (volumes, images, database, login) instead of depending on an earlier attempt.

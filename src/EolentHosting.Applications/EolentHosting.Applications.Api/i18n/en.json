@@ -53,6 +53,8 @@
   "Applications.Applications.NothingDeployed.Detail": "Deploy the application first; then it can be started and stopped.",
   "Applications.Deployments.SettingsMissing.Title": "Settings are missing",
   "Applications.Deployments.SettingsMissing.Detail": "Set these before you deploy: {names}",
+  "Applications.Deployments.MigrationsNewer.Title": "The database is newer than this release",
+  "Applications.Deployments.MigrationsNewer.Detail": "Release {release} knows the migration {known}, and the database is at {latest}. A migration is never undone: if the newer migrations only added things, ask again with confirmMigrations set to true.",
   "Applications.Deployments.ReleaseNotBuilt.Title": "The release cannot be deployed",
   "Applications.Deployments.ReleaseNotBuilt.Detail": "Release {release} is in the state {state}, and only a built one can be deployed. Upload the source again to build a new one.",
   "Applications.Deployments.SourceGone.Title": "The source is not here any more",

@@ -1106,6 +1106,9 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.Property<bool?>("MigrationsApplied")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("MigrationsConfirmedAdditive")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("PreviousReleaseId")
                         .HasColumnType("uuid");
 
@@ -1410,6 +1413,10 @@ namespace EolentHosting.Host.Migrations.PostgreSql
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<string[]>("DifferedFiles")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("FailureCode")
                         .HasMaxLength(100)

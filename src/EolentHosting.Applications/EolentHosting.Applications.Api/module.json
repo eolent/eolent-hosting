@@ -693,6 +693,16 @@
       ]
     },
     {
+      "code": "Applications.Deployments.MigrationsNewer",
+      "status": 409,
+      "description": "The release does not know the latest migration of the database. Ask again with confirmMigrations set to true when the newer migrations only added things (D7).",
+      "arguments": [
+        "release",
+        "known",
+        "latest"
+      ]
+    },
+    {
       "code": "Applications.Deployments.ReleaseNotBuilt",
       "status": 409,
       "description": "The release is not built, or its images were deleted.",

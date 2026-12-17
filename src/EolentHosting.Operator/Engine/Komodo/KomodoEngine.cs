@@ -176,14 +176,14 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
     public async Task RemoveAsync(RemoveInstructions instructions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instructions);
-        if (databases is null)
-        {
-            throw new EngineException(NoEngine.Code, "The engine has no administrator connection to the database, so it cannot remove the database of an application.");
-        }
-
         if (!Names.IsApplication(instructions.Application))
         {
             throw new EngineException(EngineException.DefaultCode, "The application's name is not a short name.");
+        }
+
+        if (databases is null)
+        {
+            throw new EngineException(NoEngine.Code, "The engine has no administrator connection to the database, so it cannot remove the database of an application.");
         }
 
         var stack = settings.StackPrefix + instructions.Application;

@@ -23,6 +23,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
 {
     private const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string Migration = "20261215101720_Initial";
+    private static readonly string[] Differed = ["Dockerfile", "deploy/"];
 
     private ApplicationsApiHost _host = null!;
     private HttpClient _admin = null!;
@@ -462,6 +463,37 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Refused(HttpStatusCode.Conflict, "Applications.Deployments.SettingsMissing", answer);
         Assert.Contains(missing[0], Text(answer.Body, "detail"), StringComparison.Ordinal);
         Assert.Empty(await ColumnAsync("""select "Id" from applications_tasks"""));
+    }
+
+    [Fact]
+    public async Task D7_a_release_that_does_not_know_the_latest_migration_is_deployed_only_after_the_person_confirms()
+    {
+        var path = await ApplicationAsync("tickets");
+        var first = await DeployAsync(path, "one");
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        await DoneAsync(await NextAsync(TaskKinds.Deploy), Ran());
+        await DeployAsync(path, "two");
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        await DoneAsync(await NextAsync(TaskKinds.Deploy), Ran("20261216090000_AddThing"));
+
+        var refused = await PostAsync(path + "/deployments", new { releaseId = Text(first, "releaseId") });
+        Refused(HttpStatusCode.Conflict, "Applications.Deployments.MigrationsNewer", refused);
+        Assert.Contains("20261216090000_AddThing", Text(refused.Body, "detail"), StringComparison.Ordinal);
+        Assert.Null(await ClaimAsync());
+
+        var (status, back) = await PostAsync(path + "/deployments", new { releaseId = Text(first, "releaseId"), confirmMigrations = true });
+        Assert.Equal((HttpStatusCode.Created, "Rollback", "True"), (status, Text(back, "reason"), Text(back, "migrationsConfirmedAdditive")));
+        Assert.Equal("True", Text(await DeploymentAsync(path, back), "migrationsConfirmedAdditive"));
+    }
+
+    [Fact]
+    public async Task U7_the_release_says_which_files_of_the_upload_were_not_used()
+    {
+        var path = await ApplicationAsync("tickets");
+        await DeployAsync(path);
+        await DoneAsync(await NextAsync(TaskKinds.Build), new { hostImageDigest = Digest, differedFiles = Differed });
+        var release = (await GetAsync(path + "/releases")).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(Differed, release.GetProperty("differedFiles").EnumerateArray().Select(static f => f.GetString()!).ToArray());
     }
 
     [Fact]

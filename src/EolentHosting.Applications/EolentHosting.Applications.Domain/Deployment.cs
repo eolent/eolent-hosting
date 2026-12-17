@@ -60,6 +60,9 @@ public sealed class Deployment : ITenantScoped, IVersioned
     /// <summary>Whether the database was changed (D4, D5); null while unknown.</summary>
     public bool? MigrationsApplied { get; private set; }
 
+    /// <summary>D7: the person confirmed that the migrations that are newer than the release only added things. Recorded with the deployment; false when none was asked for.</summary>
+    public bool MigrationsConfirmedAdditive { get; init; }
+
     /// <summary>Whether the release before it was started again (D5).</summary>
     public bool RestoredPrevious { get; private set; }
 

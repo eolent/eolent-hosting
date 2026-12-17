@@ -17,6 +17,9 @@ public static class DeploymentErrors
     /// <summary>A required setting is missing (C2).</summary>
     public const string SettingsMissing = "Applications.Deployments.SettingsMissing";
 
+    /// <summary>A rollback to a release that does not know the latest migration of the database (D7): the person has to confirm that the newer migrations only added things.</summary>
+    public const string MigrationsNewer = "Applications.Deployments.MigrationsNewer";
+
     /// <summary>The release is not built, or its images are gone (R4).</summary>
     public const string ReleaseNotBuilt = "Applications.Deployments.ReleaseNotBuilt";
 

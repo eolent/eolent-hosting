@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Eolent.Kernel.Audit;
 using Eolent.Kernel.Domain;
 using Eolent.Kernel.Tenants;
@@ -41,6 +43,9 @@ public sealed class Release : ITenantScoped, IVersioned
     /// <summary>The latest migration in the database after its first successful deployment (R3).</summary>
     public string? LatestMigration { get; private set; }
 
+    /// <summary>The files of the upload that the system did not use or changed when it built this release (U7): its own build files were used instead.</summary>
+    public IReadOnlyList<string> DifferedFiles { get; private set; } = [];
+
     /// <summary>When the build started.</summary>
     public DateTimeOffset? BuildStartedAt { get; private set; }
 
@@ -74,10 +79,11 @@ public sealed class Release : ITenantScoped, IVersioned
     }
 
     /// <summary>The images are there.</summary>
-    public void FinishBuild(string hostImageDigest, string? webImageDigest, string? log, DateTimeOffset now)
+    public void FinishBuild(string hostImageDigest, string? webImageDigest, string? log, IReadOnlyList<string>? differedFiles, DateTimeOffset now)
     {
         Move(ReleaseStates.Built, now, ReleaseStates.Building);
         (HostImageDigest, WebImageDigest, BuildLogTail, BuildFinishedAt) = (hostImageDigest, webImageDigest, log, now);
+        DifferedFiles = differedFiles is null ? [] : [.. differedFiles.Take(SourceUpload.MaxUnusedFiles)];
     }
 
     /// <summary>The build failed, or could not start.</summary>

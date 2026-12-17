@@ -122,6 +122,7 @@ The file is in the Console's storage under its `id`, outside the database: `Appl
 | `webSettingsDigest` | text(64) | yes | SHA-256 of the values built into the web project (C6); null without one. A deployment whose values differ needs a new release |
 | `hostImageDigest`, `webImageDigest` | text(100) | yes | R3 |
 | `latestMigration` | text(200) | yes | Set by its first successful deployment (R3, D7) |
+| `differedFiles` | text[] | no | The files of the upload that the system did not use or changed when it built the release (U7); at most 50, `deploy/` as one entry. Added in step B8 |
 | `buildStartedAt`, `buildFinishedAt` | timestamp | yes | |
 | `failureCode` | text(100) | yes | |
 | `buildLogTail` | text(64000) | yes | |
@@ -145,7 +146,7 @@ Indexes: unique `(tenantId, applicationId, number)`. A unique key `(applicationI
 | `interruptionMilliseconds` | int | yes | D6 |
 | `migrationsApplied` | bool | yes | D5; null while unknown |
 | `restoredPrevious` | bool | no | D5 |
-| `migrationsConfirmedAdditive` | bool | no | The person's confirmation of D7. Added in step B8 |
+| `migrationsConfirmedAdditive` | bool | no | The person's confirmation of D7: set when an earlier release that does not know the database's latest migration was deployed with `confirmMigrations`. Added in step B8 |
 | `failureCode` | text(100) | yes | |
 | `logTail` | text(64000) | yes | Cleared 30 days after `finishedAt` |
 
