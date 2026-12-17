@@ -15,7 +15,7 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                 table: "applications_applications",
                 type: "integer",
                 nullable: false,
-                defaultValue: 0);
+                defaultValue: 5120);
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_applications_applications_DatabaseMegabytes",

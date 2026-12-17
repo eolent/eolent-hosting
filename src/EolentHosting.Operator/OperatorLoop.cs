@@ -184,6 +184,26 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         }
     }
 
+    private async Task<long?> SizeOrNullAsync(ReportedApplication one, CancellationToken stop)
+    {
+        if (one.Application is null || databases is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await databases.SizeAsync(one.Application, stop).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // One database that cannot be measured must not keep the report of the others from the Console.
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            log($"The size of the database of {one.Application} could not be read: {exception.GetType().Name}.");
+            return null;
+        }
+    }
+
     // T15: what the Console names is read-only, every other application is writable; a database whose state already is the wanted one is not touched.
     private async Task KeepWithinLimitsAsync(IReadOnlyList<ReportedApplication> applications, ServerReportAnswer answer, CancellationToken stop)
     {
@@ -227,7 +247,8 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
             var applications = observed.Applications;
             if (databases is not null)
             {
-                applications = [.. await Task.WhenAll(applications.Where(static one => one.Application is not null).Select(async one => one with { DatabaseBytes = await databases.SizeAsync(one.Application ?? string.Empty, stop).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
+                // A size that cannot be read keeps what the engine reported for that one application; the others are not lost with it.
+                applications = [.. await Task.WhenAll(applications.Select(async one => one with { DatabaseBytes = await SizeOrNullAsync(one, stop).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
             }
 
             var answer = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, applications), stop).ConfigureAwait(false);
