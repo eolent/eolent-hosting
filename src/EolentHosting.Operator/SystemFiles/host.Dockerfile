@@ -1,16 +1,17 @@
 # The system's own Dockerfile of an application's host (U7): the upload's own file is not used. The Eolent packages come from the public registries.
 
-# The files that decide a restore (projects, lock files, Directory.*.props, nuget.config, the local feed folder, if there is one) are picked out first, so that an edit of code does not restore the packages again.
+# The files that decide a restore (projects, lock files, Directory.*.props, nuget.config) are picked out first, so that an edit of code does not restore the packages again.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS inputs
 WORKDIR /ctx
 COPY . .
-RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.json' -o -name 'Directory.*.props' -o -name 'Directory.*.targets' -o -name 'global.json' -o -name 'nuget.config' -o -path './.nuget-feed/*' \) -exec cp --parents {} /inputs \;
+RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.json' -o -name 'Directory.*.props' -o -name 'Directory.*.targets' -o -name 'global.json' -o -name 'nuget.config' \) -exec cp --parents {} /inputs \;
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-# Lock files are committed (`dotnet restore` writes them) and the restore holds to them. A feed folder inside this folder (.nuget-feed) is for packages you built yourself.
+# Lock files are committed (`dotnet restore` writes them) and the restore holds to them.
+# The package source is nuget.org only: the system's nuget.config says so, and the restore property below holds even when a project or a Directory.Build.props of the upload sets its own sources.
 COPY --from=inputs /inputs ./
-RUN dotnet restore {{HOST_DIR}} -p:RestoreLockedMode=true
+RUN dotnet restore {{HOST_DIR}} -p:RestoreLockedMode=true -p:RestoreSources=https://api.nuget.org/v3/index.json -p:RestoreAdditionalProjectSources=
 COPY . .
 RUN dotnet publish {{HOST_DIR}} -c Release -o /out --no-restore
 

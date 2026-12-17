@@ -80,7 +80,7 @@ public sealed record BuildInstructions(string Application, int Release, Guid Upl
 /// <summary>What was built.</summary>
 /// <param name="HostImageDigest"><c>sha256:</c> and 64 hexadecimal digits.</param>
 /// <param name="WebImageDigest">The same for the web project, when there is one.</param>
-/// <param name="DifferedFiles">U7: the files of the upload that the system did not use or changed (its own Dockerfiles and the like were built instead); null when not reported.</param>
+/// <param name="DifferedFiles">U7: the files of the upload that the system did not use or changed (its own Dockerfiles and the like were built instead); null when not reported. A file is named by its path; the <c>deploy</c> folder, which is removed as a whole, is one entry with a trailing slash (<c>deploy/</c>).</param>
 public sealed record BuildResult(string? HostImageDigest, string? WebImageDigest = null, IReadOnlyList<string>? DifferedFiles = null);
 
 /// <summary>How to run a release. The only instructions that hold secrets.</summary>
