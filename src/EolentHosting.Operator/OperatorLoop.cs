@@ -207,6 +207,8 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         }
     }
 
+    private readonly Dictionary<string, bool> _switched = new(StringComparer.Ordinal);
+
     // T15: what the Console names is read-only, every other application is writable; a database whose state already is the wanted one is not touched.
     private async Task KeepWithinLimitsAsync(IReadOnlyList<ReportedApplication> applications, ServerReportAnswer answer, CancellationToken stop)
     {
@@ -219,12 +221,21 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         foreach (var one in applications)
         {
             var slug = one.Application ?? string.Empty;
+            var wanted = over.Contains(slug);
+            if (_switched.TryGetValue(slug, out var last) && last == wanted)
+            {
+                // Already set by this process: the database is not asked again on every report.
+                continue;
+            }
+
             try
             {
-                if (await databases.SetReadOnlyAsync(slug, over.Contains(slug), stop).ConfigureAwait(false))
+                if (await databases.SetReadOnlyAsync(slug, wanted, stop).ConfigureAwait(false))
                 {
-                    log(over.Contains(slug) ? $"The database of {slug} is read-only: it is over its limit." : $"The database of {slug} is writable again.");
+                    log(wanted ? $"The database of {slug} is read-only: it is over its limit." : $"The database of {slug} is writable again.");
                 }
+
+                _switched[slug] = wanted;
             }
 #pragma warning disable CA1031 // One database that cannot be switched must not keep the others from it; the next report tries again.
             catch (Exception exception) when (exception is not OperationCanceledException)

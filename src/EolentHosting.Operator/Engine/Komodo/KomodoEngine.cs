@@ -185,7 +185,11 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
         foreach (var name in images.Select(static i => i?["name"]?.GetValue<string>()).OfType<string>())
         {
             // Our images are <prefix>/<application>-host|web:<release>[.minor.patch] and :latest; anything else is not ours to remove.
-            if (!name.StartsWith(repository, StringComparison.Ordinal) || name.Contains('@', StringComparison.Ordinal) || TagOf(name) is not { } tag)
+            // The kind must follow the application's name at once: the images of "shop-admin" begin with "shop-" too.
+            if (!name.StartsWith(repository, StringComparison.Ordinal)
+                || !(name[repository.Length..].StartsWith("host:", StringComparison.Ordinal) || name[repository.Length..].StartsWith("web:", StringComparison.Ordinal))
+                || name.Contains('@', StringComparison.Ordinal)
+                || TagOf(name) is not { } tag)
             {
                 continue;
             }
@@ -204,7 +208,14 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
         foreach (var name in doomed)
         {
             // A tag that is gone already, or an image that a container still uses, does not fail the clean-up: the next run tries again.
-            _ = await client.RunAsync("DeleteImage", new JsonObject { ["server"] = settings.Server, ["name"] = name }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                _ = await client.RunAsync("DeleteImage", new JsonObject { ["server"] = settings.Server, ["name"] = name }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
+            }
+            catch (KomodoException)
+            {
+                // The engine answered with an error for this tag (it may be gone already): the rest of the tags go on.
+            }
         }
     }
 

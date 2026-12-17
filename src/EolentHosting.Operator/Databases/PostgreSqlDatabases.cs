@@ -113,9 +113,9 @@ public sealed partial class PostgreSqlDatabases(string administratorConnection) 
 
     private static string Literal(string password)
     {
-        if (string.IsNullOrEmpty(password) || password.Contains('\0', StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(password) || password.Contains('\0', StringComparison.Ordinal) || password.Contains('\\', StringComparison.Ordinal))
         {
-            throw new ArgumentException("The password is empty or has a character that a literal cannot hold.", nameof(password));
+            throw new ArgumentException("The password is empty or has a character that a literal cannot hold (a zero byte or a backslash, which a server with standard_conforming_strings off would read as an escape).", nameof(password));
         }
 
         return "'" + password.Replace("'", "''", StringComparison.Ordinal) + "'";
