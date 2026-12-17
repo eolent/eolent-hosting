@@ -1,0 +1,111 @@
+name: "eolent-tickets"
+services:
+  host:
+    image: "eolent-app/tickets-host@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    restart: "unless-stopped"
+    init: true
+    user: "1654:1654"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    cpus: 1
+    mem_limit: "512m"
+    memswap_limit: "512m"
+    tmpfs:
+      - "/tmp:size=256m,mode=1777,nosuid,nodev"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    stop_grace_period: "30s"
+    networks:
+      - "app"
+    environment:
+      "APP_CONNECTION": "${APP_CONNECTION}"
+      "Authentication__Audience": "${Authentication__Audience}"
+      "Authentication__Authority": "${Authentication__Authority}"
+      "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
+      "Eolent__DataProtection__KeysPath": "${Eolent__DataProtection__KeysPath}"
+      "Identity__Bootstrap__TenantAdministrators__0": "${Identity__Bootstrap__TenantAdministrators__0}"
+      "Smtp__Host": "${Smtp__Host}"
+      "Smtp__Password": "${Smtp__Password}"
+    volumes:
+      - "keys:/keys"
+  web:
+    image: "eolent-app/tickets-web@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    restart: "unless-stopped"
+    init: true
+    user: "1654:1654"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    cpus: 0.5
+    mem_limit: "128m"
+    memswap_limit: "128m"
+    tmpfs:
+      - "/tmp:size=16m,mode=1777,nosuid,nodev"
+      - "/data:size=16m,mode=1777,nosuid,nodev"
+      - "/config:size=16m,mode=1777,nosuid,nodev"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    stop_grace_period: "30s"
+    networks:
+      - "app"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
+      interval: "15s"
+      timeout: "3s"
+      retries: 3
+    environment:
+      "AUTHENTICATION_AUTHORITY": "${AUTHENTICATION_AUTHORITY}"
+      "SITE_ADDRESS": "${SITE_ADDRESS}"
+  migrate:
+    image: "eolent-app/tickets-host@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    command:
+      - "--migrate"
+    profiles:
+      - "migrate"
+    restart: "no"
+    init: true
+    user: "1654:1654"
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    cpus: 1
+    mem_limit: "512m"
+    memswap_limit: "512m"
+    tmpfs:
+      - "/tmp:size=256m,mode=1777,nosuid,nodev"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    stop_grace_period: "30s"
+    networks:
+      - "app"
+    environment:
+      "APP_CONNECTION": "${APP_CONNECTION}"
+      "Eolent__DataProtection__ApplicationName": "${Eolent__DataProtection__ApplicationName}"
+      "Eolent__DataProtection__KeysPath": "${Eolent__DataProtection__KeysPath}"
+    volumes:
+      - "keys:/keys"
+networks:
+  app:
+    name: "eolent-tickets"
+volumes:
+  keys:
+    name: "eolent-tickets-keys"

@@ -10,7 +10,7 @@ namespace EolentHosting.Architecture.Tests;
 /// <summary>The architecture rules of Eolent modules (ADR 0004 and 0009) applied to this solution. They pass today and fail the pull request that breaks them.</summary>
 public sealed class ArchitectureTests
 {
-    private static readonly ArchitectureOptions Options = new() { Prefix = "EolentHosting", HostProjects = ["EolentHosting.Host"], SolutionTestProjects = ["EolentHosting.Architecture.Tests"] };
+    private static readonly ArchitectureOptions Options = new() { Prefix = "EolentHosting", HostProjects = ["EolentHosting.Host", "EolentHosting.Operator"], SolutionTestProjects = ["EolentHosting.Architecture.Tests"] };
     private static readonly ArchitectureChecks Rules = new(Options);
     private static readonly string Root = ProjectGraph.FindRoot("EolentHosting.slnx");
     private static readonly ProjectGraph Graph = ProjectGraph.Load(Root, Options);
@@ -42,6 +42,31 @@ public sealed class ArchitectureTests
     {
         NoProblems(Rules.References(Graph));
     }
+
+    // The operator is a process of its own (modules, section 4): it knows the Console through the Contracts of the applications module and nothing else, so that the Console's rules, data and code
+    // cannot come into the process that holds the key to the servers. And the Console, in turn, never references the operator.
+    [Fact]
+    public void The_operator_uses_nothing_of_the_console_but_the_contracts_and_the_console_does_not_use_the_operator()
+    {
+        var problems = new List<string>();
+        var operatorReferences = References(Path.Combine(Root, "src", "EolentHosting.Operator", "EolentHosting.Operator.csproj"));
+        problems.AddRange(operatorReferences.Where(static r => r != "EolentHosting.Applications.Contracts").Select(static r => $"EolentHosting.Operator references {r}"));
+        Assert.Contains("EolentHosting.Applications.Contracts", operatorReferences);
+
+        // Listed as a host, the operator escapes the rules of a module's own projects (they would let it reference only the layers of a module). So what they would have checked is checked here:
+        // it uses no package of Eolent either, and it is the Contracts it references and no module's package, Domain or Infrastructure.
+        var packages = System.Xml.Linq.XDocument.Load(Path.Combine(Root, "src", "EolentHosting.Operator", "EolentHosting.Operator.csproj")).Descendants("PackageReference").Select(static e => (string?)e.Attribute("Include") ?? string.Empty);
+        problems.AddRange(packages.Where(static p => p.StartsWith("Eolent", StringComparison.OrdinalIgnoreCase)).Select(static p => $"EolentHosting.Operator references the package {p}"));
+        foreach (var project in Directory.GetFiles(Path.Combine(Root, "src"), "*.csproj", SearchOption.AllDirectories).Where(static p => !p.Contains("EolentHosting.Operator", StringComparison.Ordinal)))
+        {
+            problems.AddRange(References(project).Where(static r => r == "EolentHosting.Operator").Select(_ => $"{Path.GetFileNameWithoutExtension(project)} references EolentHosting.Operator"));
+        }
+
+        NoProblems(problems);
+    }
+
+    private static List<string> References(string project)
+        => [.. System.Xml.Linq.XDocument.Load(project).Descendants("ProjectReference").Select(static e => Path.GetFileNameWithoutExtension(((string?)e.Attribute("Include") ?? string.Empty).Replace('\\', '/')))];
 
     [Fact]
     public void A_module_declares_in_its_manifest_every_module_it_uses()

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Operator.Tests</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EolentHosting.Operator\EolentHosting.Operator.csproj" />
+    <!-- Only for the test that the operator's own list of reserved names equals the Console's. -->
+    <ProjectReference Include="..\..\src\EolentHosting.Applications\EolentHosting.Applications.Domain\EolentHosting.Applications.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- The golden files are read from the folder of the sources, so that a change can be written back to them. -->
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

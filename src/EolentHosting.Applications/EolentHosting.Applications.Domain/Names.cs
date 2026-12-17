@@ -68,6 +68,12 @@ public static class ValueNames
         "POSTGRES_", "COMPOSE_", "ASPNETCORE_", "DOTNET_", "VITE_", "LD_", "ConnectionStrings__", "Eolent__DataProtection__", "Identity__Bootstrap__TenantAdministrators__",
     ];
 
+    /// <summary>The names that people cannot set, exactly. The operator keeps a copy of its own and a test compares the two.</summary>
+    public static IReadOnlyList<string> ReservedNames => Reserved;
+
+    /// <summary>The prefixes of the names that people cannot set.</summary>
+    public static IReadOnlyList<string> ReservedNamePrefixes => ReservedPrefixes;
+
     /// <summary>Whether the text is a name at all: a letter or underscore, then letters, digits and underscores.</summary>
     public static bool IsValid(string? text)
         => text is { Length: >= 1 and <= MaxLength }

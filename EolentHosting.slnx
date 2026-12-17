@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/EolentHosting.Host/EolentHosting.Host.csproj" />
+    <Project Path="src/EolentHosting.Operator/EolentHosting.Operator.csproj" />
   </Folder>
   <Folder Name="/src/EolentHosting.Applications/">
     <Project Path="src/EolentHosting.Applications/EolentHosting.Applications.Api/EolentHosting.Applications.Api.csproj" />
@@ -13,5 +14,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/EolentHosting.Applications.Tests/EolentHosting.Applications.Tests.csproj" />
     <Project Path="tests/EolentHosting.Architecture.Tests/EolentHosting.Architecture.Tests.csproj" />
+    <Project Path="tests/EolentHosting.Operator.Tests/EolentHosting.Operator.Tests.csproj" />
   </Folder>
 </Solution>
