@@ -32,7 +32,8 @@ namespace EolentHosting.Applications.Tests;
 /// <summary>One PostgreSQL server (Docker, through Testcontainers) for all tests of the module; each host gets a database of its own.</summary>
 public sealed class PostgreSql : IAsyncLifetime, IAsyncDisposable
 {
-    private readonly PostgreSqlTestServer _server = new();
+    // CI sets EOLENT_TEST_POSTGRES_IMAGE to a mirror: the runners share addresses and Docker Hub refuses anonymous pulls from them when it is busy.
+    private readonly PostgreSqlTestServer _server = Environment.GetEnvironmentVariable("EOLENT_TEST_POSTGRES_IMAGE") is { Length: > 0 } image ? new(image) : new();
 
     public Task InitializeAsync() => _server.StartAsync();
 
