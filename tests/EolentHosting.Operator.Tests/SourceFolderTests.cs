@@ -45,6 +45,15 @@ public sealed class SourceFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task T9_the_hidden_metadata_files_of_the_Mac_tar_are_not_unpacked()
+    {
+        await UnpackAsync(Archives.With(("src/._App.csproj", "metadata of the Mac"), ("src/App.csproj", "<Project/>"), ("._note.txt", "m"), ("note.txt", "hello")));
+        Assert.Empty(Directory.EnumerateFiles(Target, "._*", SearchOption.AllDirectories));
+        Assert.True(File.Exists(Path.Combine(Target, "src", "App.csproj")));
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(Target, "note.txt")));
+    }
+
+    [Fact]
     public async Task T9_an_archive_that_is_not_the_one_of_the_instructions_is_not_read_at_all()
     {
         var archive = Archives.With(("note.txt", "hello"));
