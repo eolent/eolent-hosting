@@ -403,6 +403,8 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
 
         public Task PruneAsync(PruneInstructions instructions, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public Task RemoveAsync(RemoveInstructions instructions, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task<EngineObservation> ObserveAsync(CancellationToken cancellationToken)
             => OnObserve is { } hang ? hang(cancellationToken) : Task.FromResult(new EngineObservation([new ReportedApplication("tickets", DeployCalled ? "Running" : "None", 4096, 64)], 512));
     }

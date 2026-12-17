@@ -54,6 +54,7 @@ public sealed class ApplicationsModule : EolentModule
             ServiceDescriptor.Scoped<IOperatorTaskHandler, StartHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, StopHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, PruneHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, RemovalHandler>(),
         ]);
         services.TryAddSingleton<WatchStart>();
         services.TryAddSingleton<IOperatorDispatcher, OperatorDispatcher>();

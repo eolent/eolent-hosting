@@ -33,6 +33,10 @@ public sealed record ReleaseResponse(
 /// <summary>The releases of an application, newest first.</summary>
 public sealed record ReleaseListResponse(IReadOnlyList<ReleaseResponse> Items, string? NextCursor);
 
+/// <summary>What removing an application asks for (A5).</summary>
+/// <param name="Name">The application's short name, typed again.</param>
+public sealed record RemoveApplication(string? Name);
+
 /// <summary>A step of a deployment with its times.</summary>
 public sealed record DeploymentStepResponse(string Step, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
 
@@ -88,6 +92,7 @@ public static class DeploymentEndpoints
     private const string Root = "/api/v1/applications/{applicationId}";
     private const string Read = "Applications.Applications.Read";
     private const string Operate = "Applications.Applications.Operate";
+    private const string RemovePermission = "Applications.Applications.Remove";
     private const string Deploy = "Applications.Deployments.Create";
 
     private static readonly ListQuerySpec Spec = Lists.NewestFirst();
@@ -98,6 +103,19 @@ public static class DeploymentEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         MapDeployments(endpoints);
         MapReleases(endpoints);
+        endpoints
+            .MapPost(Root + "/actions/remove", async (string applicationId, HttpContext context, HostedApplicationService applications, DeploymentService service, InstallationSettings settings) =>
+            {
+                var application = await Application(applicationId, context, applications).ConfigureAwait(false);
+                var request = await context.ReadBodyAsync<RemoveApplication>().ConfigureAwait(false);
+                await service.RemoveAsync(application, request?.Name, context.RequestAborted).ConfigureAwait(false);
+                return Results.Json(HostedApplicationEndpoints.Show(application, await settings.RootDomainAsync(context.RequestAborted).ConfigureAwait(false)), statusCode: StatusCodes.Status202Accepted);
+            })
+            .RequirePermission(RemovePermission)
+            .EolentOperation(Module, "applicationsApplicationsRemove", Tenancy.TenantScoped, nameof(HostedApplication), "Remove an application for good: its containers, database, login, volumes and images. The body holds the short name again. The application changes no more from now on; its short name is free again when the removal has finished (the list of its tasks shows it). The record and its history stay.")
+            .Idempotent()
+            .Accepts<RemoveApplication>("application/json")
+            .Produces<HostedApplicationResponse>(StatusCodes.Status202Accepted);
         Move("start", "applicationsApplicationsStart", run: true, "Start an application that was stopped, with the release that was deployed last. Nothing is built or migrated. The list of its tasks shows how it ended.");
         Move("stop", "applicationsApplicationsStop", run: false, "Stop an application. Everything is kept. The list of its tasks shows how it ended.");
         return endpoints;

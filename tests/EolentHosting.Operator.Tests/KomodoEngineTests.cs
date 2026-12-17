@@ -143,6 +143,44 @@ public sealed class KomodoEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A5_removing_takes_the_stack_its_volumes_every_image_and_the_database_and_nothing_of_another_application()
+    {
+        var databases = new Databases();
+        var engine = Engine(databases, new Ready(true));
+        _engine.Stacks["app-tickets"] = [("running", "healthy", "1MiB / 64MiB")];
+        _engine.Stacks["app-tickets-admin"] = [("running", "healthy", "1MiB / 64MiB")];
+        _engine.Volumes.AddRange(["app-tickets_keys", "app-tickets_uploads", "app-tickets-admin_keys", "unrelated"]);
+        _engine.Images.AddRange(["eolent-app/tickets-host:5", "eolent-app/tickets-host:6.0.0", "eolent-app/tickets-host:latest", "eolent-app/tickets-web:6", "eolent-app/tickets-admin-host:5"]);
+        foreach (var request in new[] { "DestroyStack", "DeleteVolume", "DeleteImage" })
+        {
+            _engine.Update(request, success: true, string.Empty);
+        }
+
+        await engine.RemoveAsync(new RemoveInstructions("tickets"), default);
+
+        Assert.Equal(["tickets"], databases.Dropped);
+        Assert.Equal(["app-tickets"], _engine.Requests.Where(static r => r.Name == "execute DestroyStack").Select(static r => (string)r.Body["stack"]!).ToArray());
+        Assert.Equal(["app-tickets_keys", "app-tickets_uploads"], _engine.Requests.Where(static r => r.Name == "execute DeleteVolume").Select(static r => (string)r.Body["name"]!).ToArray());
+        Assert.Equal(["app-tickets"], _engine.Requests.Where(static r => r.Name == "write DeleteStack").Select(static r => (string)r.Body["id"]!).ToArray());
+        Assert.DoesNotContain(_engine.Requests.Where(static r => r.Name == "execute DeleteImage"), static r => ((string)r.Body["name"]!).Contains("admin", StringComparison.Ordinal));
+        Assert.Contains("eolent-app/tickets-host:6", _engine.Requests.Where(static r => r.Name == "execute DeleteImage").Select(static r => (string)r.Body["name"]!));
+        Assert.Contains("app-tickets-admin", _engine.Stacks.Keys);
+    }
+
+    [Fact]
+    public async Task A5_removing_what_is_gone_already_is_no_failure_and_a_name_that_is_not_a_short_name_is_refused()
+    {
+        var databases = new Databases();
+        var engine = Engine(databases, new Ready(true));
+        await engine.RemoveAsync(new RemoveInstructions("never-deployed"), default);
+        Assert.Equal(["never-deployed"], databases.Dropped);
+        Assert.DoesNotContain(_engine.Requests, static r => r.Name == "execute DestroyStack");
+
+        _ = await Assert.ThrowsAsync<EngineException>(() => engine.RemoveAsync(new RemoveInstructions("Bad Name"), default));
+        _ = await Assert.ThrowsAsync<EngineException>(() => _adapter.RemoveAsync(new RemoveInstructions("tickets"), default));
+    }
+
+    [Fact]
     public async Task T10_what_runs_is_observed_per_application_with_the_sum_of_the_limits()
     {
         _engine.Stacks["app-tickets"] = [("running", "healthy", "1.7MiB / 64MiB"), ("running", "none", "20MiB / 512MiB")];
@@ -190,7 +228,13 @@ public sealed class KomodoEngineTests : IDisposable
 
         public Task<EolentHosting.Operator.Databases.MigrationState> MigrationsAsync(string application, CancellationToken cancellationToken) => Task.FromResult(States.Count > 1 ? States.Dequeue() : States.Peek());
 
-        public Task DropAsync(string application, CancellationToken cancellationToken) => Task.CompletedTask;
+        public List<string> Dropped { get; } = [];
+
+        public Task DropAsync(string application, CancellationToken cancellationToken)
+        {
+            Dropped.Add(application);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class Ready(params bool[] answers) : IReadiness
@@ -354,6 +398,8 @@ public sealed class KomodoEngineTests : IDisposable
 
         public List<string> Images { get; } = [];
 
+        public List<string> Volumes { get; } = [];
+
         public Dictionary<string, (string State, string Health, string Memory)[]> Stacks { get; } = [];
 
         public bool Down { get; set; }
@@ -401,6 +447,12 @@ public sealed class KomodoEngineTests : IDisposable
                 case "GetStack":
                     var known = Configs[(string)body["stack"]!];
                     return new JsonObject { ["config"] = new JsonObject { ["file_contents"] = known.File, ["environment"] = known.Environment } };
+                case "ListDockerVolumes":
+                    return new JsonArray([.. Volumes.Select(static v => (JsonNode)new JsonObject { ["name"] = v })]);
+                case "DeleteStack":
+                    _ = Configs.Remove((string)body["id"]!);
+                    _ = Stacks.Remove((string)body["id"]!);
+                    return new JsonObject { ["name"] = (string)body["id"]! };
                 case "ListDockerImages":
                     return new JsonArray([.. Images.Select(static i => (JsonNode)new JsonObject { ["name"] = i })]);
                 case "ListStacks":

@@ -62,6 +62,9 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                 case TaskKinds.Stop:
                     await engine.StopAsync(InstructionReader.Read<ApplicationInstructions>(instructions), cancellationToken).ConfigureAwait(false);
                     return new TaskOutcome("Succeeded");
+                case TaskKinds.Remove:
+                    await engine.RemoveAsync(InstructionReader.Read<RemoveInstructions>(instructions), cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
                 case TaskKinds.Prune:
                     await engine.PruneAsync(InstructionReader.Read<PruneInstructions>(instructions), cancellationToken).ConfigureAwait(false);
                     return new TaskOutcome("Succeeded");

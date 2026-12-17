@@ -136,6 +136,13 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>The removal finished (A5): the short name is free again.</summary>
+    public void MarkRemoved(DateTimeOffset now)
+    {
+        RemovedAt = now;
+        UpdatedAt = now;
+    }
+
     /// <summary>A deployment succeeded (C5).</summary>
     /// <param name="releaseId">What runs now.</param>
     /// <param name="valuesReadAt">When the settings and secrets it runs with were read.</param>

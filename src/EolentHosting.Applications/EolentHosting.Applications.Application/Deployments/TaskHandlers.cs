@@ -265,6 +265,37 @@ public sealed class StartHandler(IHostedApplicationStore applications, IDeployme
 /// <summary>Stopping.</summary>
 public sealed class StopHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox) : MoveHandler(applications, deployments, outbox, TaskKinds.Stop, DeploymentEvents.Stopped);
 
+/// <summary>Taking an application off the server (A5). The short name is free again when it has succeeded.</summary>
+public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox outbox, TimeProvider time) : IOperatorTaskHandler
+{
+    /// <inheritdoc />
+    public string Kind => TaskKinds.Remove;
+
+    /// <inheritdoc />
+    public async Task<object> StartAsync(OperatorTaskInfo task, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var application = await applications.RequiredAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false);
+        return new RemoveInstructions(application.Slug);
+    }
+
+    /// <inheritdoc />
+    public Task StepAsync(OperatorTaskInfo task, string reached, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public async Task EndAsync(OperatorTaskInfo task, OperatorTaskEnd ended, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(ended);
+        if (ended.Outcome == TaskOutcomes.Succeeded)
+        {
+            var application = await applications.RequiredAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false);
+            application.MarkRemoved(time.GetUtcNow());
+            outbox.Publish(DeploymentEvents.Removed, application);
+        }
+    }
+}
+
 /// <summary>Deleting the images no kept release needs (R4). The list is made when the task is claimed, so it is right whatever happened before.</summary>
 public sealed class PruneHandler(IHostedApplicationStore applications, IDeploymentStore deployments) : IOperatorTaskHandler
 {

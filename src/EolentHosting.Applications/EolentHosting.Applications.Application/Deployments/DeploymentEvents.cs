@@ -22,6 +22,9 @@ public static class DeploymentEvents
     /// <summary>The application was stopped.</summary>
     public const string Stopped = "applications.application.stopped";
 
+    /// <summary>The removal of an application finished (A5).</summary>
+    public const string Removed = "applications.application.removed";
+
     /// <summary>The images are there.</summary>
     public const string ReleaseBuilt = "applications.release.built";
 

@@ -104,3 +104,12 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Gaps**, none filed yet:
   - The Console does not store `DifferedFiles` yet: it is in the result of the build task, and showing it with a deployment (U7) is the next slice.
   - The Dockerfile has the .NET 10 SDK image and the web image Node 24 hard-coded, as in the application template; a newer Eolent version may need other bases (decide with the version policy).
+
+## Entry 12: remove (B8, A5)
+
+- **What Eolent gave for free:** the permission and operation machinery (`module.json` operations are checked against the endpoints), the unique index on the short name that only holds while `RemovedAt` is null (so the name is free exactly when the removal has finished, as A5 says), and the task queue with its handlers.
+- **What we had to write:** the permission `Applications.Applications.Remove` and `POST /actions/remove` with the short name typed again (a wrong one is a validation error); `DeploymentService.RemoveAsync` marks the application removed at once (nothing about it changes any more) and queues `application.remove`; the handler sets `RemovedAt` when the task succeeded and publishes `applications.application.removed`; the operator's `RemoveAsync` takes the stack with its volumes, every image and the database with its login. The same request twice adds nothing.
+- **Gaps**, none filed yet:
+  - The last backup before a removal (A5, backups B3) is the point where a module puts a task before the removal; the `backups` module does not exist yet, so the step is skipped as D3 allows.
+  - The engine calls for removing are read from its documentation, not tried: `komodo-wire.md` item 8 and `TRIAL.md` of the deployment repository have to confirm them on the server.
+  - A deployment that waits or runs when the removal is asked for is not cancelled; its tasks end in a failure because the application is removed (`Applications.Applications.Removed`).

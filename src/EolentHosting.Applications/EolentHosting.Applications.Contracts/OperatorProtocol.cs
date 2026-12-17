@@ -61,6 +61,9 @@ public static class TaskKinds
 
     /// <summary>Delete the images that no kept release needs: <see cref="PruneInstructions"/>.</summary>
     public const string Prune = "releases.prune";
+
+    /// <summary>Take an application off the server for good (A5): <see cref="RemoveInstructions"/>.</summary>
+    public const string Remove = "application.remove";
 }
 
 /// <summary>The values that are built into the web project (C6). None is a secret.</summary>
@@ -121,6 +124,10 @@ public sealed record DeployResult(bool? MigrationsApplied = null, string? Latest
 /// <param name="Application">The short name.</param>
 /// <param name="Release">The number of the release that was deployed last.</param>
 public sealed record ApplicationInstructions(string Application, int Release);
+
+/// <summary>Which application to take off the server (A5): the containers, the database and its login, the volumes and every image go.</summary>
+/// <param name="Application">The short name.</param>
+public sealed record RemoveInstructions(string Application);
 
 /// <summary>Which images to keep (R4). Every other image of the application goes, so a run that failed is made good by the next one.</summary>
 /// <param name="Application">The short name.</param>
