@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
+using EolentHosting.Operator.Engine.Komodo;
 using EolentHosting.Operator.Link;
 using EolentHosting.Operator.Rendering;
 using EolentHosting.Operator.Work;
@@ -45,8 +46,23 @@ public static class Program
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);
 
-        // The real engine is the next step (B7); until then every change fails with a code that says so.
+        // The engine: its address, and the variables that hold the key and the secret of its API. Without an address, a key or a secret every change fails with Operator.Engine.NotConfigured; with them the build, start, stop, prune and observe work, and a deployment is the next step (B7b2).
+        using var engineHttp = new System.Net.Http.HttpClient();
         IEngine engine = new NoEngine();
+        if (Environment.GetEnvironmentVariable("OPERATOR_KOMODO_URL") is { Length: > 0 } engineUrl
+            && Environment.GetEnvironmentVariable(Environment.GetEnvironmentVariable("OPERATOR_KOMODO_KEY_VARIABLE") ?? "OPERATOR_KOMODO_KEY") is { Length: > 0 } engineKey
+            && Environment.GetEnvironmentVariable(Environment.GetEnvironmentVariable("OPERATOR_KOMODO_SECRET_VARIABLE") ?? "OPERATOR_KOMODO_SECRET") is { Length: > 0 } engineSecret)
+        {
+            engineHttp.BaseAddress = new Uri(engineUrl.TrimEnd('/') + "/");
+            engineHttp.DefaultRequestHeaders.Add(KomodoClient.KeyHeader, engineKey);
+            engineHttp.DefaultRequestHeaders.Add(KomodoClient.SecretHeader, engineSecret);
+            engine = new KomodoEngine(new KomodoClient(engineHttp, TimeProvider.System), profile, new KomodoSettings
+            {
+                Server = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_SERVER") ?? "local",
+                Builder = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_BUILDER") ?? "uploads",
+                BuildArguments = (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries),
+            });
+        }
 
         // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched.
         var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");

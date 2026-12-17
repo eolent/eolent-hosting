@@ -77,3 +77,12 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **A thing the tests found:** every login can connect to the server's default databases (`postgres`, `template1`). That is how PostgreSQL ships; closing them is a step of the server scripts (B7c), not of one application.
 - **Gaps**, none filed yet:
   - A program that connects as the application's own login can switch `default_transaction_read_only` back for its session. A8 says so: it stops an accident, not an attack.
+
+## Entry 9: the Komodo client and the first half of the engine adapter (B7b1)
+
+- **What Eolent gave for free:** nothing: the operator is not an Eolent application. The wire was checked against a running engine, which is what gave the notes in `docs/plans/komodo-wire.md`; the documentation page and the server disagree about the body of a request.
+- **What we had to write:** `KomodoClient` (one POST per call, the update polled until it is complete) and `KomodoEngine` for build (builder made once, one build at a time, the digest read from the build's log, cancel and the time limit stop the build at the engine too), start, stop, prune and observe; the process picks it by `OPERATOR_KOMODO_URL`.
+- **A mistake the tests found:** the clean-up took a name that has a digest (`repo@sha256:...`) for a tag. The engine also lists one name per image although it has several tags and the list lags behind by seconds, so prune now deletes all three tags of every release it names and does not trust the list for tags.
+- **Gaps**, none filed yet:
+  - The digest is read from the build tool's log (`exporting manifest list`). The builder of our own with `--load` may print another line: checked on the server in B7c.
+  - The web project's build arguments and the system's own Dockerfiles (U7) are B8's; the adapter only passes the folder and the Dockerfile's name.
