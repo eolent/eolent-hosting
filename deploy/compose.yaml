@@ -56,6 +56,8 @@ services:
       Applications__OperatorCredential: ${OPERATOR_CREDENTIAL:-}
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:?set AUTHENTICATION_AUTHORITY in .env}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:?set AUTHENTICATION_AUDIENCE in .env}
+      # The name of the claim that says the e-mail address is verified. Entra ID has no email_verified: its optional claim xms_edov (the owner of the address's domain is verified) is used instead.
+      Identity__Claims__EmailVerified: ${IDENTITY_EMAIL_VERIFIED_CLAIM:-email_verified}
       # The first administrator of the application, required: the only way into a new single deployment. Invited at each start only while nobody has that address, so it can stay set; later ones are invited by an administrator.
       Identity__Bootstrap__TenantAdministrators__0: ${ADMINISTRATOR_EMAIL:?set ADMINISTRATOR_EMAIL in .env (the verified address of the first administrator)}
       Outbox__RetainDelivered: ${OUTBOX_RETAIN_DELIVERED:-7.00:00:00}
