@@ -32,6 +32,9 @@ public sealed record OperatorSettings
     /// <summary>How often the report is sent (T10).</summary>
     public TimeSpan ReportInterval { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>How long observing, measuring and reporting may take in all. A slow engine must not hold the heartbeat of a running task (T5).</summary>
+    public TimeSpan ReportTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>How long to wait when there was no work.</summary>
     public TimeSpan IdleInterval { get; init; } = TimeSpan.FromSeconds(2);
 
@@ -240,19 +243,21 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
             return nextReport;
         }
 
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(settings.ReportTimeout);
         try
         {
-            var observed = await engine.ObserveAsync(stop).ConfigureAwait(false);
+            var observed = await engine.ObserveAsync(deadline.Token).ConfigureAwait(false);
             var (total, free) = memory.Read();
             var applications = observed.Applications;
             if (databases is not null)
             {
                 // A size that cannot be read keeps what the engine reported for that one application; the others are not lost with it.
-                applications = [.. await Task.WhenAll(applications.Select(async one => one with { DatabaseBytes = await SizeOrNullAsync(one, stop).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
+                applications = [.. await Task.WhenAll(applications.Select(async one => one with { DatabaseBytes = await SizeOrNullAsync(one, deadline.Token).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
             }
 
-            var answer = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, applications), stop).ConfigureAwait(false);
-            await KeepWithinLimitsAsync(applications, answer, stop).ConfigureAwait(false);
+            var answer = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, applications), deadline.Token).ConfigureAwait(false);
+            await KeepWithinLimitsAsync(applications, answer, deadline.Token).ConfigureAwait(false);
         }
         catch (ConsoleUnavailableException)
         {
@@ -261,6 +266,10 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         catch (ConsoleRefusedException refusal)
         {
             log($"The report was refused ({(int)refusal.Status}).");
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        {
+            log("Observing what runs did not finish in time.");
         }
 #pragma warning disable CA1031 // An engine that cannot say what runs must not stop the work; the next report tries again.
         catch (Exception exception) when (exception is not OperationCanceledException)
