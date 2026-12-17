@@ -108,7 +108,7 @@ public static class ComposeRenderer
                 var field = (secret ? "/secrets/" : "/settings/") + (Names.IsValueName(name) ? name : "(name)");
                 var generated = secret && name is Names.DatabasePassword or Names.TokenSigningKey;
                 Check(Names.IsValueName(name) && (generated || !Names.IsReserved(name)), field);
-                Check(value is { Length: <= Names.MaxValueLength } && !value.Contains('\0', StringComparison.Ordinal), field);
+                Check(value is { Length: <= Names.MaxValueLength } && !value.Any(char.IsControl), field);
                 Check(values.TryAdd(name, value), field);
             }
         }

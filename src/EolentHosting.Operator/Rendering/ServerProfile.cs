@@ -41,9 +41,9 @@ public sealed partial class ServerProfile
     /// <summary>Its port.</summary>
     public int DatabasePort { get; }
 
-    [GeneratedRegex("^[a-z0-9]+([._/-][a-z0-9]+)*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^[a-z0-9]+([._/-][a-z0-9]+)*\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ImagePrefixPattern();
 
-    [GeneratedRegex("^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex HostNamePattern();
 }

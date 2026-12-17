@@ -898,8 +898,7 @@
       "eolenthosting.operator": {
         "type": "Project",
         "dependencies": {
-          "EolentHosting.Applications.Contracts": "[1.0.0, )",
-          "EolentHosting.Applications.Domain": "[1.0.0, )"
+          "EolentHosting.Applications.Contracts": "[1.0.0, )"
         }
       },
       "Eolent.Audit": {

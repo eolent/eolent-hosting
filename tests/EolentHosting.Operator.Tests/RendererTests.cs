@@ -130,6 +130,7 @@ public sealed class RendererTests
     [InlineData("sha256:0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef")]
     [InlineData("evil/image@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
     [InlineData("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nprivileged: true")]
+    [InlineData("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n")]
     [InlineData("sha512:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
     public void F3_an_image_that_is_not_a_digest_is_refused(string digest)
     {
@@ -206,10 +207,22 @@ public sealed class RendererTests
         Refused("/secrets/SMTP__HOST", Oidc(secrets: new Dictionary<string, string>(Secrets()) { ["SMTP__HOST"] = "x" }));
     }
 
-    [Fact]
-    public void F3_a_value_with_a_null_character_or_beyond_the_longest_is_refused()
+    [Theory]
+    [InlineData("a\0b")]
+    [InlineData("x\nAPP_CONNECTION=Host=attacker")]
+    [InlineData("x\rAPP_CONNECTION=Host=attacker")]
+    [InlineData("tab\there")]
+    [InlineData("escape\u001b[0m")]
+    [InlineData("delete\u007f")]
+    public void F3_a_value_with_a_control_character_is_refused_so_that_it_cannot_become_a_second_variable(string value)
     {
-        Refused("/settings/Smtp__Host", Oidc(settings: new Dictionary<string, string>(OidcSettings()) { ["Smtp__Host"] = "a\0b" }));
+        Refused("/settings/Smtp__Host", Oidc(settings: new Dictionary<string, string>(OidcSettings()) { ["Smtp__Host"] = value }));
+        Refused("/secrets/Smtp__Password", Oidc(secrets: new Dictionary<string, string>(Secrets()) { ["Smtp__Password"] = value }));
+    }
+
+    [Fact]
+    public void F3_a_value_beyond_the_longest_is_refused()
+    {
         Refused("/secrets/Smtp__Password", Oidc(secrets: new Dictionary<string, string>(Secrets()) { ["Smtp__Password"] = new string('x', Names.MaxValueLength + 1) }));
         Assert.NotNull(ComposeRenderer.Render(Oidc(secrets: new Dictionary<string, string>(Secrets()) { ["Smtp__Password"] = new string('x', Names.MaxValueLength) }), Server));
     }
@@ -376,6 +389,8 @@ public sealed class RendererTests
     public void A_server_profile_refuses_what_the_renderer_may_not_write()
     {
         Assert.Throws<ArgumentException>(() => new ServerProfile("Eolent App"));
+        Assert.Throws<ArgumentException>(() => new ServerProfile("registry\n"));
+        Assert.Throws<ArgumentException>(() => new ServerProfile(databaseHost: "postgres\n"));
         Assert.Throws<ArgumentException>(() => new ServerProfile(imageRepositoryPrefix: "x\ny"));
         Assert.Throws<ArgumentException>(() => new ServerProfile(databaseHost: "pg;host"));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ServerProfile(databasePort: 0));
