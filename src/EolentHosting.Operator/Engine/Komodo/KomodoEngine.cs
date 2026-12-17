@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using EolentHosting.Applications.Contracts;
+using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Rendering;
 
 namespace EolentHosting.Operator.Engine.Komodo;
@@ -26,6 +27,12 @@ public sealed record KomodoSettings
     /// <summary>The longest a build may take (R1).</summary>
     public TimeSpan BuildLimit { get; init; } = TimeSpan.FromMinutes(20);
 
+    /// <summary>How long a new release has to answer that it is ready (D5).</summary>
+    public TimeSpan ConfirmLimit { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>How often the host is asked while confirming.</summary>
+    public TimeSpan ConfirmInterval { get; init; } = TimeSpan.FromSeconds(2);
+
     /// <summary>The longest a stack's start, stop or removal may take.</summary>
     public TimeSpan ChangeLimit { get; init; } = TimeSpan.FromMinutes(5);
 
@@ -43,8 +50,17 @@ public sealed record KomodoSettings
 /// <see cref="IEngine"/> over the engine's HTTP API (<c>docs/plans/komodo-wire.md</c>): the first half, build, start, stop, prune and observe. The deployment is the next step.
 /// The source folder must be at the same path for the engine's server as for the operator (the process and the engine's agent share the folder).
 /// </summary>
-public sealed partial class KomodoEngine(KomodoClient client, ServerProfile profile, KomodoSettings settings) : IEngine, IDisposable
+public sealed partial class KomodoEngine(KomodoClient client, ServerProfile profile, KomodoSettings settings, IDatabases? databases = null, IReadiness? readiness = null, TimeProvider? time = null) : IEngine, IDisposable
 {
+    /// <summary>The failure code of a migration step that failed.</summary>
+    public const string MigrationFailed = "Operator.Deploy.MigrationFailed";
+
+    /// <summary>The failure code of a release that did not answer that it is ready in time.</summary>
+    public const string NotReady = "Operator.Deploy.NotReady";
+
+    /// <summary>The failure code of a start that the engine could not do.</summary>
+    public const string StartFailed = "Operator.Deploy.StartFailed";
+
     /// <summary>The failure code of a build that took longer than its limit.</summary>
     public const string TimedOut = "Operator.Engine.TimedOut";
 
@@ -80,8 +96,67 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
     }
 
     /// <inheritdoc/>
-    public Task<DeployResult> DeployAsync(DeployInstructions instructions, RenderedDeployment rendered, CancellationToken cancellationToken)
-        => throw new EngineException(NoEngine.Code, "Deploying is not part of this engine yet.");
+    public async Task<DeployResult> DeployAsync(DeployInstructions instructions, RenderedDeployment rendered, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(instructions);
+        ArgumentNullException.ThrowIfNull(rendered);
+        if (databases is null || readiness is null)
+        {
+            throw new EngineException(NoEngine.Code, "The engine has no database or no way to ask the host whether it is ready.");
+        }
+
+        var clock = time ?? TimeProvider.System;
+        var application = instructions.Application;
+        var stack = settings.StackPrefix + application;
+
+        // Nothing is sent to the engine before the whole environment is written: a value it cannot hold stops here (the values are not in the message).
+        var environment = EnvironmentFile.Write(rendered.Environment);
+        var password = instructions.Secrets.TryGetValue(Names.DatabasePassword, out var secret) ? secret : instructions.Settings.GetValueOrDefault(Names.DatabasePassword);
+        if (password is null)
+        {
+            throw new EngineException(EngineException.DefaultCode, "The deployment has no password for the database.");
+        }
+
+        await databases.EnsureAsync(application, password, cancellationToken).ConfigureAwait(false);
+        var before = await databases.MigrationsAsync(application, cancellationToken).ConfigureAwait(false);
+
+        // What runs now, so that it can be put back (D5).
+        var previous = instructions.PreviousRelease is null ? null : await ReadStackAsync(stack, cancellationToken).ConfigureAwait(false);
+        await WriteStackAsync(stack, rendered.ComposeFile, environment, cancellationToken).ConfigureAwait(false);
+
+        // The migration is a step of its own, and the old version keeps answering while it runs (the trial).
+        var migration = await client.RunAsync("RunStackService", new JsonObject { ["stack"] = stack, ["service"] = "migrate", ["no_tty"] = true, ["no_deps"] = true }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
+        var afterMigration = await databases.MigrationsAsync(application, cancellationToken).ConfigureAwait(false);
+        var applied = afterMigration != before;
+        if (!migration.Success)
+        {
+            await PutBackAsync(stack, previous, cancellationToken).ConfigureAwait(false);
+            throw new EngineException(MigrationFailed, migration.Text) { Partial = new DeployResult(applied, afterMigration.Latest, false, null) };
+        }
+
+        var started = clock.GetUtcNow();
+        var start = await client.RunAsync("DeployStack", new JsonObject { ["stack"] = stack }, settings.ChangeLimit, cancellationToken).ConfigureAwait(false);
+        if (!start.Success)
+        {
+            var restored = await RestoreAsync(stack, previous, applied, cancellationToken).ConfigureAwait(false);
+            throw new EngineException(StartFailed, start.Text) { Partial = new DeployResult(applied, afterMigration.Latest, restored, null) };
+        }
+
+        // The engine's success is not the application's: only the host's own answer counts (D5).
+        var until = clock.GetUtcNow() + settings.ConfirmLimit;
+        while (!await readiness.IsReadyAsync(application, cancellationToken).ConfigureAwait(false))
+        {
+            if (clock.GetUtcNow() >= until)
+            {
+                var restored = await RestoreAsync(stack, previous, applied, cancellationToken).ConfigureAwait(false);
+                throw new EngineException(NotReady, "The host did not answer that it is ready in time.") { Partial = new DeployResult(applied, afterMigration.Latest, restored, null) };
+            }
+
+            await Task.Delay(settings.ConfirmInterval, clock, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new DeployResult(applied, afterMigration.Latest, false, (int)Math.Min((clock.GetUtcNow() - started).TotalMilliseconds, int.MaxValue));
+    }
 
     /// <inheritdoc/>
     public async Task StartAsync(ApplicationInstructions instructions, CancellationToken cancellationToken)
@@ -204,6 +279,61 @@ public sealed partial class KomodoEngine(KomodoClient client, ServerProfile prof
         {
             throw new EngineException(EngineException.DefaultCode, outcome.Text);
         }
+    }
+
+    // The release before it, as the engine has it: the file and the environment.
+    private async Task<(string File, string Environment)?> ReadStackAsync(string stack, CancellationToken cancellationToken)
+    {
+        var known = await client.CallAsync("read", "ListStacks", [], cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
+        if (!known.Any(k => k?["name"]?.GetValue<string>() == stack))
+        {
+            return null;
+        }
+
+        var config = (await client.CallAsync("read", "GetStack", new JsonObject { ["stack"] = stack }, cancellationToken).ConfigureAwait(false))?["config"];
+        return config?["file_contents"]?.GetValue<string>() is { } file ? (file, config["environment"]?.GetValue<string>() ?? string.Empty) : null;
+    }
+
+    private async Task WriteStackAsync(string stack, string file, string environment, CancellationToken cancellationToken)
+    {
+        var config = new JsonObject
+        {
+            ["server_id"] = settings.Server,
+            ["project_name"] = stack,
+            ["file_contents"] = file,
+            ["environment"] = environment,
+
+            // The engine would put its own stored variables into the file and the environment, secret ones included (the trial).
+            ["skip_secret_interp"] = true,
+            ["auto_pull"] = false,
+            ["run_build"] = false,
+        };
+        var known = await client.CallAsync("read", "ListStacks", [], cancellationToken).ConfigureAwait(false) as JsonArray ?? [];
+        _ = known.Any(k => k?["name"]?.GetValue<string>() == stack)
+            ? await client.CallAsync("write", "UpdateStack", new JsonObject { ["id"] = stack, ["config"] = config }, cancellationToken).ConfigureAwait(false)
+            : await client.CallAsync("write", "CreateStack", new JsonObject { ["name"] = stack, ["config"] = config }, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The stack goes back to the file of the release before; what runs was not touched.
+    private async Task PutBackAsync(string stack, (string File, string Environment)? previous, CancellationToken cancellationToken)
+    {
+        if (previous is { } before)
+        {
+            await WriteStackAsync(stack, before.File, before.Environment, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    // D5: when no migration was applied the release before is started again; when one was, the system does not guess.
+    private async Task<bool> RestoreAsync(string stack, (string File, string Environment)? previous, bool migrationApplied, CancellationToken cancellationToken)
+    {
+        if (migrationApplied || previous is not { } before)
+        {
+            return false;
+        }
+
+        await WriteStackAsync(stack, before.File, before.Environment, CancellationToken.None).ConfigureAwait(false);
+        var outcome = await client.RunAsync("DeployStack", new JsonObject { ["stack"] = stack }, settings.ChangeLimit, CancellationToken.None).ConfigureAwait(false);
+        return outcome.Success;
     }
 
     private async Task EnsureBuilderAsync(CancellationToken cancellationToken)

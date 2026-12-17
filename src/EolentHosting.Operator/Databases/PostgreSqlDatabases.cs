@@ -75,6 +75,26 @@ public sealed partial class PostgreSqlDatabases(string administratorConnection) 
     }
 
     /// <inheritdoc/>
+    public async Task<MigrationState> MigrationsAsync(string application, CancellationToken cancellationToken)
+    {
+        var name = Identifier(application);
+        var builder = new NpgsqlConnectionStringBuilder(administratorConnection) { Database = name, Pooling = false };
+        try
+        {
+            await using var connection = new NpgsqlConnection(builder.ConnectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = new NpgsqlCommand("SELECT max(\"MigrationId\"), count(*) FROM public.__eolent_migrations", connection);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            _ = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            return new MigrationState(await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(0), reader.GetInt64(1));
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            return new MigrationState(null, 0);
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task DropAsync(string application, CancellationToken cancellationToken)
     {
         var name = Identifier(application);

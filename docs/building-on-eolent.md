@@ -86,3 +86,12 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Gaps**, none filed yet:
   - The digest is read from the build tool's log (`exporting manifest list`). The builder of our own with `--load` may print another line: checked on the server in B7c.
   - The web project's build arguments and the system's own Dockerfiles (U7) are B8's; the adapter only passes the folder and the Dockerfile's name.
+
+## Entry 10: the deployment half of the engine adapter (B7b2)
+
+- **What Eolent gave for free:** nothing at run time (the operator is not an Eolent application); the history table of migrations (`public.__eolent_migrations`) gave the migration step its evidence, as the trial said.
+- **What we had to write:** `DeployAsync` (database and login, the file and the environment into the stack, the migration as a step of its own with the history read before and after, the start, the confirmation through the host's own `/health/ready`, and the release before put back when nothing was migrated), the environment-file writer, `IReadiness` and the reading of the history in `IDatabases`.
+- **A thing a real engine showed:** it cuts an environment line at a white space followed by `#`, quotes or not. Such a value is refused with a code and without the value in the message. Every other value tried came back unchanged; the writer's rules are in `docs/plans/komodo-wire.md`.
+- **Gaps**, none filed yet:
+  - The address from the operator to `/health/ready` is a template in the operator's configuration (`OPERATOR_READINESS_URL`); how an application's container is reached depends on where the operator runs: B7c.
+  - The interruption (D6) is the time from the start to the first ready answer, which counts the confirmation's polling interval too.

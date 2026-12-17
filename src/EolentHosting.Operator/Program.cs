@@ -46,9 +46,12 @@ public static class Program
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);
 
-        // The real engine is the next step (B7); until then every change fails with a code that says so.
+        // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched.
+        var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");
+        IDatabases databases = adminVariable is { Length: > 0 } && Environment.GetEnvironmentVariable(adminVariable) is { Length: > 0 } admin ? new PostgreSqlDatabases(admin) : new NoDatabases();
         // The engine: its address, and the variables that hold the key and the secret of its API. Without an address every change fails with Operator.Engine.NotConfigured.
-        using var engineHttp = new System.Net.Http.HttpClient();
+        using var engineHttp = new HttpClient();
+        using var readyHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         IEngine engine = new NoEngine();
         if (Environment.GetEnvironmentVariable("OPERATOR_KOMODO_URL") is { Length: > 0 } engineUrl
             && Environment.GetEnvironmentVariable(Environment.GetEnvironmentVariable("OPERATOR_KOMODO_KEY_VARIABLE") ?? "OPERATOR_KOMODO_KEY") is { Length: > 0 } engineKey
@@ -57,17 +60,17 @@ public static class Program
             engineHttp.BaseAddress = new Uri(engineUrl.TrimEnd('/') + "/");
             engineHttp.DefaultRequestHeaders.Add(KomodoClient.KeyHeader, engineKey);
             engineHttp.DefaultRequestHeaders.Add(KomodoClient.SecretHeader, engineSecret);
+
+            // Where the host answers /health/ready from the operator's place, with {application} in it (D5); without it a deployment cannot be confirmed and fails with Operator.Engine.NotConfigured.
+            IReadiness? readiness = Environment.GetEnvironmentVariable("OPERATOR_READINESS_URL") is { Length: > 0 } readyUrl ? new HttpReadiness(readyHttp, readyUrl) : null;
             engine = new KomodoEngine(new KomodoClient(engineHttp, TimeProvider.System), profile, new KomodoSettings
             {
                 Server = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_SERVER") ?? "local",
                 Builder = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_BUILDER") ?? "uploads",
                 BuildArguments = (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries),
-            });
+            }, databases, readiness);
         }
 
-        // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched.
-        var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");
-        IDatabases databases = adminVariable is { Length: > 0 } && Environment.GetEnvironmentVariable(adminVariable) is { Length: > 0 } admin ? new PostgreSqlDatabases(admin) : new NoDatabases();
         var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>

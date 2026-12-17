@@ -126,6 +126,17 @@ public sealed class DatabasesTests(PostgreSql postgres)
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM pg_database WHERE datname = @n", slug));
     }
 
+    [Fact]
+    public async Task D5_the_history_of_migrations_is_read_and_a_database_without_it_has_none()
+    {
+        var slug = Unique();
+        await _databases.EnsureAsync(slug, Password, default);
+        Assert.Equal(new MigrationState(null, 0), await _databases.MigrationsAsync(slug, default));
+
+        await ExecAsync(As(slug, Password), "CREATE TABLE public.__eolent_migrations (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL); INSERT INTO public.__eolent_migrations VALUES ('20261001_A', '10'), ('20261101_B', '10')");
+        Assert.Equal(new MigrationState("20261101_B", 2), await _databases.MigrationsAsync(slug, default));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("with\0nul")]
