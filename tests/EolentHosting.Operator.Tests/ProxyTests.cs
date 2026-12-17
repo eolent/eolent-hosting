@@ -61,8 +61,9 @@ public sealed class ProxyTests
             """.ReplaceLineEndings("\n"),
             file);
 
-        // An empty table keeps the Console on the proxy.
+        // An empty table keeps the Console on the proxy, and a file without the Console is not written at all.
         Assert.Contains("console.dev.example.org", CaddyfileWriter.Write([], Console, Socket, null), StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => CaddyfileWriter.Write([], null!, Socket, null));
     }
 
     [Theory]
@@ -72,15 +73,15 @@ public sealed class ProxyTests
     [InlineData("shop.example.com", "Shop", "web")]
     [InlineData("shop.example.com", "shop", "database")]
     public void F2_a_name_that_could_write_a_directive_never_reaches_the_file(string host, string application, string upstream)
-        => Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([new RouteInstruction(host, application, upstream, null)], null, Socket, null));
+        => Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([new RouteInstruction(host, application, upstream, null)], Console, Socket, null));
 
     [Fact]
     public void F2_a_host_served_twice_a_bad_redirect_target_a_bad_socket_and_a_bad_address_are_refused()
     {
-        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([Route("a.example.com"), Route("a.example.com")], null, Socket, null));
-        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([Route("a.example.com", redirect: "x} y")], null, Socket, null));
-        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], null, "/run/x}\n", null));
-        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], null, Socket, "not an address"));
+        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([Route("a.example.com"), Route("a.example.com")], Console, Socket, null));
+        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([Route("a.example.com", redirect: "x} y")], Console, Socket, null));
+        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], Console, "/run/x}\n", null));
+        Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], Console, Socket, "not an address"));
         Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], new ConsoleRoute("console.example.org", "x y:80"), Socket, null));
     }
 
@@ -154,5 +155,29 @@ public sealed class ProxyTests
             var without = await Runner(null).RunAsync(Claim(kind, kind == TaskKinds.Routing ? new RoutingInstructions([]) : new DomainCheckInstructions([])), default);
             Assert.Equal(("Failed", FailureCodes.ProxyNotConfigured), (without.Outcome, without.FailureCode));
         }
+    }
+
+    [Fact]
+    public async Task F2_a_table_the_writer_refuses_and_a_missing_console_fail_the_task_with_a_code_and_nothing_reaches_the_proxy()
+    {
+        var proxy = new RecordingProxy();
+        var refused = await Runner(new AddressSettings(proxy, Checker(static _ => []), Console, Socket, null)).RunAsync(Claim(TaskKinds.Routing, new RoutingInstructions([Route("Bad Host")])), default);
+        Assert.Equal(("Failed", FailureCodes.ProxyRefused), (refused.Outcome, refused.FailureCode));
+        Assert.DoesNotContain("Bad Host", refused.LogTail, StringComparison.Ordinal);
+
+        var noConsole = await Runner(new AddressSettings(proxy, Checker(static _ => []), null, Socket, null)).RunAsync(Claim(TaskKinds.Routing, new RoutingInstructions([])), default);
+        Assert.Equal(("Failed", FailureCodes.ProxyNotConfigured), (noConsole.Outcome, noConsole.FailureCode));
+        Assert.Empty(proxy.Applied);
+    }
+
+    [Fact]
+    public async Task N3_one_name_the_resolver_cannot_take_is_an_answer_for_that_name_and_an_empty_address_list_is_refused()
+    {
+        var result = await Checker(static host => host == "odd.example.com" ? throw new ArgumentException("bad") : [IPAddress.Parse("203.0.113.7")])
+            .CheckAsync(new DomainCheckInstructions(["odd.example.com", "ok.example.com"]), default);
+        Assert.Equal([false, true], result.Hosts.Select(static h => h.Resolves));
+
+        var none = new DnsDomainChecker([], (_, _) => Task.FromResult(Array.Empty<IPAddress>()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => none.CheckAsync(new DomainCheckInstructions(["a.example.com"]), default));
     }
 }

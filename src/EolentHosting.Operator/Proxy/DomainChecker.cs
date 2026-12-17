@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -31,6 +32,11 @@ public sealed class DnsDomainChecker(IReadOnlyList<IPAddress> serverAddresses, F
     public async Task<DomainCheckResult> CheckAsync(DomainCheckInstructions instructions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instructions);
+        if (serverAddresses.Count == 0)
+        {
+            throw new InvalidOperationException("The operator has no address of this server to compare a domain with.");
+        }
+
         var answers = new List<DomainChecked>();
         var expected = string.Join(", ", serverAddresses.Select(static a => (a.AddressFamily == AddressFamily.InterNetworkV6 ? "AAAA " : "A ") + a));
         foreach (var host in instructions.Hosts)
@@ -40,7 +46,7 @@ public sealed class DnsDomainChecker(IReadOnlyList<IPAddress> serverAddresses, F
             {
                 found = await _resolve(host, cancellationToken).ConfigureAwait(false);
             }
-            catch (SocketException)
+            catch (Exception exception) when (exception is SocketException or ArgumentException or IOException)
             {
                 answers.Add(new DomainChecked(host, false, $"The name does not resolve yet. Set the record: {expected}."));
                 continue;

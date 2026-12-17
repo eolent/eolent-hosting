@@ -22,13 +22,14 @@ public static partial class CaddyfileWriter
 
     /// <summary>The Caddyfile for these routes. The Console's own address is always in it, so that a table without applications does not take the Console off the proxy.</summary>
     /// <param name="routes">The routes.</param>
-    /// <param name="console">The Console's route, or null when the Console is not behind this proxy.</param>
+    /// <param name="console">The Console's route, which is always in the file: the admin API replaces the whole configuration, so a file without it would take the Console off the proxy.</param>
     /// <param name="socketPath">Where the proxy's admin API listens: it is a file, so that only who may open the file can change the proxy.</param>
     /// <param name="acmeEmail">The address for the certificate authority's notices, or null.</param>
     /// <exception cref="ArgumentException">A name is not one the writer may write.</exception>
-    public static string Write(IReadOnlyList<RouteInstruction> routes, ConsoleRoute? console, string socketPath, string? acmeEmail)
+    public static string Write(IReadOnlyList<RouteInstruction> routes, ConsoleRoute console, string socketPath, string? acmeEmail)
     {
         ArgumentNullException.ThrowIfNull(routes);
+        ArgumentNullException.ThrowIfNull(console);
         ArgumentException.ThrowIfNullOrEmpty(socketPath);
         if (socketPath.Any(static c => c is < '!' or '\u007f' or '{' or '}' or '"' or '\\' or '|'))
         {
@@ -49,13 +50,11 @@ public static partial class CaddyfileWriter
 
         text.Append("}\n");
         var hosts = new HashSet<string>(StringComparer.Ordinal);
-        if (console is not null)
-        {
-            Check(HostPattern().IsMatch(console.Host), "the Console's host name");
-            Check(UpstreamPattern().IsMatch(console.Upstream), "the Console's upstream");
-            _ = hosts.Add(console.Host);
-            text.Append('\n').Append(console.Host).Append(" {\n\tencode zstd gzip\n\treverse_proxy ").Append(console.Upstream).Append("\n}\n");
-        }
+        Check(HostPattern().IsMatch(console.Host), "the Console's host name");
+        Check(UpstreamPattern().IsMatch(console.Upstream), "the Console's upstream");
+        _ = hosts.Add(console.Host);
+        text.Append('\n').Append(console.Host).Append(" {\n\tencode zstd gzip\n\treverse_proxy ").Append(console.Upstream).Append("\n}\n");
+        var served = routes.Where(static r => r.RedirectTo is null).Select(static r => r.Host).ToHashSet(StringComparer.Ordinal);
 
         foreach (var route in routes.OrderBy(static r => r.Host, StringComparer.Ordinal))
         {
@@ -64,6 +63,7 @@ public static partial class CaddyfileWriter
             Check(route.Upstream is "host" or "web", "an upstream");
             Check(route.RedirectTo is null || HostPattern().IsMatch(route.RedirectTo), "the host that is redirected to");
             Check(hosts.Add(route.Host), "a host name that is served twice");
+            Check(route.RedirectTo is null || served.Contains(route.RedirectTo), "a redirect to a host that is not served by an application (a chain, or none)");
             text.Append('\n').Append(route.Host).Append(" {\n");
             if (route.RedirectTo is { } primary)
             {

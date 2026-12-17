@@ -84,7 +84,17 @@ public static class Program
             var own = new List<IPAddress>();
             foreach (var text in listed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                own.Add(IPAddress.Parse(text));
+                if (!IPAddress.TryParse(text, out var parsed))
+                {
+                    throw new InvalidOperationException("OPERATOR_SERVER_ADDRESSES holds a value that is not an IP address; it is a comma separated list of this server's addresses.");
+                }
+
+                own.Add(parsed);
+            }
+
+            if (own.Count == 0)
+            {
+                throw new InvalidOperationException("OPERATOR_SERVER_ADDRESSES holds no address.");
             }
 
             proxyAdmin = new CaddyAdmin(socket);

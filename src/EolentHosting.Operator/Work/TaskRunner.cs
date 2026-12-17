@@ -33,6 +33,9 @@ public static class FailureCodes
 
     /// <summary>The operator has no proxy or no way to look at domains: its settings do not name them.</summary>
     public const string ProxyNotConfigured = "Operator.Proxy.NotConfigured";
+
+    /// <summary>The table of a routing task holds something the proxy's file may not hold.</summary>
+    public const string ProxyRefused = "Operator.Proxy.Refused";
 }
 
 /// <summary>What the operator needs for the addresses (B9): the proxy, the look at a domain, and the settings of the file it writes.</summary>
@@ -87,7 +90,23 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                         return new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator has no proxy set.");
                     }
 
-                    await addresses.Proxy.ApplyAsync(CaddyfileWriter.Write(routing.Routes, addresses.Console, addresses.SocketPath, addresses.AcmeEmail), cancellationToken).ConfigureAwait(false);
+                    if (addresses.Console is null)
+                    {
+                        return new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator does not know the Console's address, and a table without it would take the Console off the proxy.");
+                    }
+
+                    string file;
+                    try
+                    {
+                        file = CaddyfileWriter.Write(routing.Routes, addresses.Console, addresses.SocketPath, addresses.AcmeEmail);
+                    }
+                    catch (ArgumentException refusal)
+                    {
+                        // The writer's messages name a kind of thing, never a value.
+                        return new TaskOutcome("Failed", FailureCodes.ProxyRefused, refusal.Message);
+                    }
+
+                    await addresses.Proxy.ApplyAsync(file, cancellationToken).ConfigureAwait(false);
                     return new TaskOutcome("Succeeded");
                 case TaskKinds.DomainCheck:
                     var check = InstructionReader.Read<DomainCheckInstructions>(instructions);
