@@ -139,7 +139,7 @@
       "operationId": "applicationsApplicationsUpdate",
       "method": "PATCH",
       "path": "/api/v1/applications/{applicationId}",
-      "description": "Change the name, the memory limit or, before the first deployment, the modes of an application (JSON Merge Patch).",
+      "description": "Change the name, the memory limit, the size limit of the database or, before the first deployment, the modes of an application (JSON Merge Patch).",
       "permission": "Applications.Applications.Manage",
       "tenancy": "tenantScoped",
       "entity": "HostedApplication"

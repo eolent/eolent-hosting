@@ -44,14 +44,16 @@ public static class ApplicationErrors
 /// <param name="TenancyMode">How it separates its tenants (A2); <c>Single</c> when absent.</param>
 /// <param name="SignInMode">How people sign in (A2); <c>Oidc</c> when absent.</param>
 /// <param name="MemoryMegabytes">The memory limit of its host (A6); the installation's default when absent.</param>
-public sealed record CreateHostedApplication(string Name, string Slug, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null);
+/// <param name="DatabaseMegabytes">The size limit of its database (A8); 5 GB when absent.</param>
+public sealed record CreateHostedApplication(string Name, string Slug, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null, int? DatabaseMegabytes = null);
 
 /// <summary>What a client sends to change an application: a JSON Merge Patch, so an absent property is left alone. None of them can be cleared, and the short name is not among them.</summary>
 /// <param name="Name">The new display name.</param>
 /// <param name="TenancyMode">The new tenancy mode.</param>
 /// <param name="SignInMode">The new sign-in mode.</param>
 /// <param name="MemoryMegabytes">The new memory limit.</param>
-public sealed record UpdateHostedApplication(string? Name = null, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null);
+/// <param name="DatabaseMegabytes">The new size limit of the database.</param>
+public sealed record UpdateHostedApplication(string? Name = null, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null, int? DatabaseMegabytes = null);
 
 /// <summary>The rules of a new application.</summary>
 public sealed class CreateHostedApplicationValidator : AbstractValidator<CreateHostedApplication>
@@ -67,6 +69,7 @@ public sealed class CreateHostedApplicationValidator : AbstractValidator<CreateH
         RuleFor(static e => e.TenancyMode).Must(static v => v is null || TenancyModes.All.Contains(v));
         RuleFor(static e => e.SignInMode).Must(static v => v is null || SignInModes.All.Contains(v));
         RuleFor(static e => e.MemoryMegabytes).Must(static v => v is null or (>= HostedApplication.MinMemoryMegabytes and <= HostedApplication.MaxMemoryMegabytes));
+        RuleFor(static e => e.DatabaseMegabytes).Must(static v => v is null or (>= HostedApplication.MinDatabaseMegabytes and <= HostedApplication.MaxDatabaseMegabytes));
     }
 }
 
@@ -80,5 +83,6 @@ public sealed class UpdateHostedApplicationValidator : AbstractValidator<UpdateH
         RuleFor(static e => e.TenancyMode).Must(static v => v is null || TenancyModes.All.Contains(v));
         RuleFor(static e => e.SignInMode).Must(static v => v is null || SignInModes.All.Contains(v));
         RuleFor(static e => e.MemoryMegabytes).Must(static v => v is null or (>= HostedApplication.MinMemoryMegabytes and <= HostedApplication.MaxMemoryMegabytes));
+        RuleFor(static e => e.DatabaseMegabytes).Must(static v => v is null or (>= HostedApplication.MinDatabaseMegabytes and <= HostedApplication.MaxDatabaseMegabytes));
     }
 }

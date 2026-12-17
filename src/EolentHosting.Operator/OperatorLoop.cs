@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using EolentHosting.Applications.Contracts;
+using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Link;
 using EolentHosting.Operator.Work;
@@ -43,7 +46,7 @@ public sealed record OperatorSettings
 /// The process (PRD, T13): one loop claims a task, starts it in a worker and, for as long as the worker runs, keeps sending the heartbeat and the report; so a long build is not taken for lost and a cancel is seen at once.
 /// When the Console cannot be reached it waits and tries again.
 /// </summary>
-public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngine engine, ServerMemory memory, OperatorSettings settings, TimeProvider time, Action<string> log)
+public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngine engine, ServerMemory memory, OperatorSettings settings, TimeProvider time, Action<string> log, IDatabases? databases = null)
 {
     /// <summary>Runs until <paramref name="stop"/>. A task that is under way then is cancelled and not reported: its outcome is unknown to the Console (T6).</summary>
     public async Task RunAsync(CancellationToken stop)
@@ -181,6 +184,34 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         }
     }
 
+    // T15: what the Console names is read-only, every other application is writable; a database whose state already is the wanted one is not touched.
+    private async Task KeepWithinLimitsAsync(IReadOnlyList<ReportedApplication> applications, ServerReportAnswer answer, CancellationToken stop)
+    {
+        if (databases is null)
+        {
+            return;
+        }
+
+        var over = (answer.ReadOnly ?? []).ToHashSet(StringComparer.Ordinal);
+        foreach (var one in applications)
+        {
+            var slug = one.Application ?? string.Empty;
+            try
+            {
+                if (await databases.SetReadOnlyAsync(slug, over.Contains(slug), stop).ConfigureAwait(false))
+                {
+                    log(over.Contains(slug) ? $"The database of {slug} is read-only: it is over its limit." : $"The database of {slug} is writable again.");
+                }
+            }
+#pragma warning disable CA1031 // One database that cannot be switched must not keep the others from it; the next report tries again.
+            catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                log($"The database of {slug} could not be switched: {exception.GetType().Name}.");
+            }
+        }
+    }
+
     private async Task<DateTimeOffset> ReportIfDueAsync(DateTimeOffset nextReport, CancellationToken stop)
     {
         var now = time.GetUtcNow();
@@ -193,7 +224,14 @@ public sealed class OperatorLoop(ConsoleClient console, TaskRunner runner, IEngi
         {
             var observed = await engine.ObserveAsync(stop).ConfigureAwait(false);
             var (total, free) = memory.Read();
-            _ = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, observed.Applications), stop).ConfigureAwait(false);
+            var applications = observed.Applications;
+            if (databases is not null)
+            {
+                applications = [.. await Task.WhenAll(applications.Where(static one => one.Application is not null).Select(async one => one with { DatabaseBytes = await databases.SizeAsync(one.Application ?? string.Empty, stop).ConfigureAwait(false) ?? one.DatabaseBytes })).ConfigureAwait(false)];
+            }
+
+            var answer = await console.ReportAsync(new ServerReportRequest(settings.Server, now, total, free, observed.LimitsMegabytes, applications), stop).ConfigureAwait(false);
+            await KeepWithinLimitsAsync(applications, answer, stop).ConfigureAwait(false);
         }
         catch (ConsoleUnavailableException)
         {

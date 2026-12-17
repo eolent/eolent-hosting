@@ -44,6 +44,7 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `tenancyMode` | text(10) | no | `single`, `multi` (A2) |
 | `signInMode` | text(10) | no | `oidc`, `own` (A2) |
 | `memoryMegabytes` | int | no | A6 |
+| `databaseMegabytes` | int | no | A8; default 5120 |
 | `databaseMegabytes` | int | no | A8. Added in step B6 |
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
@@ -55,7 +56,7 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `settingsDeployedAt` | timestamp | yes | When the instructions of the last successful deployment were built |
 | `removedAt` | timestamp | yes | When the removal **finished** |
 
-Checks: the states and modes in their sets; `memoryMegabytes` between 128 and 16384; `removedAt` only when `wantedState` is `removed`.
+Checks: the states and modes in their sets; `memoryMegabytes` between 128 and 16384; `databaseMegabytes` between 100 and 1048576; `removedAt` only when `wantedState` is `removed`.
 Indexes: unique `(tenantId, slug)` where `removedAt is null` (A1, X2).
 
 ### ApplicationSetting (versioned)

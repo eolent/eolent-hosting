@@ -144,7 +144,9 @@ public sealed record ServerReportRequest(string? Server, DateTimeOffset? Reporte
 
 /// <summary>The answer to a report.</summary>
 /// <param name="Unknown">The short names it does not know; they were ignored and nothing was created.</param>
-public sealed record ServerReportAnswer(IReadOnlyList<string> Unknown);
+/// <param name="ReadOnly">The applications whose database is larger than its limit (A8): the operator switches these to read-only and every other one back to writable.</param>
+/// <param name="Warning">The applications whose database is at 80% of its limit or more (A8).</param>
+public sealed record ServerReportAnswer(IReadOnlyList<string> Unknown, IReadOnlyList<string>? ReadOnly = null, IReadOnlyList<string>? Warning = null);
 
 /// <summary>The source of a build, as the operator gets it (T9, T11).</summary>
 /// <param name="Content">The archive. The caller disposes it.</param>

@@ -1201,6 +1201,9 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.Property<long?>("DatabaseBytes")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("DatabaseMegabytes")
+                        .HasColumnType("integer");
+
                     b.Property<long?>("KeyRingBytes")
                         .HasColumnType("bigint");
 
@@ -1281,6 +1284,8 @@ namespace EolentHosting.Host.Migrations.PostgreSql
 
                     b.ToTable("applications_applications", null, t =>
                         {
+                            t.HasCheckConstraint("CK_applications_applications_DatabaseMegabytes", "\"DatabaseMegabytes\" BETWEEN 100 AND 1048576");
+
                             t.HasCheckConstraint("CK_applications_applications_MemoryMegabytes", "\"MemoryMegabytes\" BETWEEN 128 AND 16384");
 
                             t.HasCheckConstraint("CK_applications_applications_ObservedState", "\"ObservedState\" IN ('None', 'Starting', 'Running', 'Unhealthy', 'Stopped', 'Unknown')");

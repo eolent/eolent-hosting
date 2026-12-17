@@ -14,6 +14,15 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     /// <summary>The largest memory limit of a host, in MB.</summary>
     public const int MaxMemoryMegabytes = 16384;
 
+    /// <summary>The smallest size limit of a database, in MB (A8).</summary>
+    public const int MinDatabaseMegabytes = 100;
+
+    /// <summary>The largest size limit of a database, in MB (1 TB).</summary>
+    public const int MaxDatabaseMegabytes = 1_048_576;
+
+    /// <summary>The size limit of a database when nobody chose one (A8): 5 GB.</summary>
+    public const int DefaultDatabaseMegabytes = 5120;
+
     /// <summary>The only server of this product; the column exists because a task names its server (T4).</summary>
     public const string MainServer = "main";
 
@@ -40,6 +49,9 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
 
     /// <summary>The memory limit of the host (A6).</summary>
     public int MemoryMegabytes { get; set; }
+
+    /// <summary>The size limit of its database (A8), in MB. Above it the database is read-only.</summary>
+    public int DatabaseMegabytes { get; set; } = DefaultDatabaseMegabytes;
 
     /// <summary>What people want, one of <see cref="WantedStates"/> (A3).</summary>
     public string WantedState { get; private set; } = WantedStates.Stopped;

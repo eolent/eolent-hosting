@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\EolentHosting.Applications\EolentHosting.Applications.Contracts\EolentHosting.Applications.Contracts.csproj" />
   </ItemGroup>
 

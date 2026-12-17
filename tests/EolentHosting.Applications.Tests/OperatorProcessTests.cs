@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EolentHosting.Applications.Contracts;
 using EolentHosting.Operator;
+using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Link;
 using EolentHosting.Operator.Rendering;
@@ -109,10 +110,10 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
     private Task<JsonElement> DeploymentAsync(string path, JsonElement deployment) => GetAsync($"{path}/deployments/{deployment.GetProperty("id").GetString()}");
 
     // Starts the operator on the Console, as a process would: its own loop, the runner and the engine.
-    private void Start(IEngine engine, HttpClient? console = null)
+    private void Start(IEngine engine, HttpClient? console = null, IDatabases? databases = null)
     {
         var client = new ConsoleClient(console ?? _host.Operator());
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, new ServerProfile(), _work), engine, new FixedMemory(), Quick, new SkewedClock(_host.Clock.GetUtcNow() - DateTimeOffset.UtcNow), static _ => { });
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, new ServerProfile(), _work), engine, new FixedMemory(), Quick, new SkewedClock(_host.Clock.GetUtcNow() - DateTimeOffset.UtcNow), static _ => { }, databases);
         var stop = new CancellationTokenSource();
         _running.Add((stop, Task.Run(() => loop.RunAsync(stop.Token))));
     }
@@ -239,6 +240,38 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
     }
 
     // Real time, shifted to the Console's clock: the Console refuses a report from the future (T12), and its test clock is two days back.
+    [Fact]
+    public async Task T15_A8_a_database_over_its_limit_is_made_read_only_and_writable_again_when_it_is_smaller()
+    {
+        _ = await ApplicationAsync("tickets");
+        var databases = new FakeDatabases { Size = 6L * 1024 * 1024 * 1024 };
+        Start(new Recording(), databases: databases);
+        await UntilAsync(() => Task.FromResult(databases.ReadOnly), "the switch to read-only");
+
+        databases.Size = 1024L * 1024 * 1024;
+        await UntilAsync(() => Task.FromResult(!databases.ReadOnly), "the switch back");
+    }
+
+    private sealed class FakeDatabases : IDatabases
+    {
+        public long Size { get; set; }
+
+        public bool ReadOnly { get; private set; }
+
+        public Task EnsureAsync(string application, string password, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<long?> SizeAsync(string application, CancellationToken cancellationToken) => Task.FromResult<long?>(Size);
+
+        public Task<bool> SetReadOnlyAsync(string application, bool readOnly, CancellationToken cancellationToken)
+        {
+            var changed = ReadOnly != readOnly;
+            ReadOnly = readOnly;
+            return Task.FromResult(changed);
+        }
+
+        public Task DropAsync(string application, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     private sealed class SkewedClock(TimeSpan skew) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + skew;

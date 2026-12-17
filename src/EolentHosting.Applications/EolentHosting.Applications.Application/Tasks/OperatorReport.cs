@@ -110,18 +110,30 @@ public sealed class OperatorReportService(IHostedApplicationStore applications, 
         }
     }
 
-    /// <summary>Takes the report into the current tenant: the applications of it that are here, and the server.</summary>
-    public async Task ApplyAsync(ServerReportRequest request, CancellationToken cancellationToken)
+    /// <summary>Takes the report into the current tenant: the applications of it that are here, and the server. It answers which of these have a database over its limit, and which are at 80% (A8).</summary>
+    public async Task<(IReadOnlyList<string> ReadOnly, IReadOnlyList<string> Warning)> ApplyAsync(ServerReportRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var reported = (request.Applications ?? []).ToDictionary(static a => a.Application!, StringComparer.Ordinal);
         var now = time.GetUtcNow();
         var at = request.ReportedAt!.Value;
         var changed = false;
+        List<string> readOnly = [], warning = [];
         foreach (var application in await applications.BySlugsAsync(reported.Keys, cancellationToken).ConfigureAwait(false))
         {
             var one = reported[application.Slug];
             changed |= application.Observe(one.State!, one.DatabaseBytes, one.KeyRingBytes, at, now);
+
+            // What the Console knows now, not only what this report said: an older report has not changed the size.
+            var limit = application.DatabaseMegabytes * 1024L * 1024;
+            if (application.DatabaseBytes is { } size && size > limit)
+            {
+                readOnly.Add(application.Slug);
+            }
+            else if (application.DatabaseBytes is { } near && near * 5 >= limit * 4)
+            {
+                warning.Add(application.Slug);
+            }
         }
 
         var row = await reports.FindAsync(request.Server!, cancellationToken).ConfigureAwait(false);
@@ -136,5 +148,7 @@ public sealed class OperatorReportService(IHostedApplicationStore applications, 
         {
             await unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
+
+        return (readOnly, warning);
     }
 }

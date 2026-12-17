@@ -25,6 +25,7 @@ public sealed record HostedApplicationResponse(
     string TenancyMode,
     string SignInMode,
     int MemoryMegabytes,
+    int DatabaseMegabytes,
     string WantedState,
     string ObservedState,
     DateTimeOffset? ObservedAt,
@@ -80,7 +81,7 @@ public static class HostedApplicationEndpoints
             .Produces<HostedApplicationResponse>(StatusCodes.Status200OK);
         endpoints.MapPatch("/api/v1/applications/{applicationId}", (Func<string, HttpContext, HostedApplicationService, InstallationSettings, Task<IResult>>)UpdateAsync)
             .RequirePermission("Applications.Applications.Manage")
-            .EolentOperation(Module, "applicationsApplicationsUpdate", Tenancy.TenantScoped, nameof(HostedApplication), "Change the name, the memory limit or, before the first deployment, the modes of an application (JSON Merge Patch).")
+            .EolentOperation(Module, "applicationsApplicationsUpdate", Tenancy.TenantScoped, nameof(HostedApplication), "Change the name, the memory limit, the size limit of the database or, before the first deployment, the modes of an application (JSON Merge Patch).")
             .Accepts<UpdateHostedApplication>("application/merge-patch+json", "application/json")
             .RequiresIfMatch()
             .EmitsETag()
@@ -109,6 +110,7 @@ public static class HostedApplicationEndpoints
         entity.TenancyMode,
         entity.SignInMode,
         entity.MemoryMegabytes,
+        entity.DatabaseMegabytes,
         entity.WantedState,
         entity.ObservedState,
         entity.ObservedAt,
@@ -154,7 +156,7 @@ public static class HostedApplicationEndpoints
         }
 
         // A property that is absent is left alone; none of them can be cleared.
-        var change = new UpdateHostedApplication(Text(patch, "name"), Text(patch, "tenancyMode"), Text(patch, "signInMode"), Number(patch, "memoryMegabytes"));
+        var change = new UpdateHostedApplication(Text(patch, "name"), Text(patch, "tenancyMode"), Text(patch, "signInMode"), Number(patch, "memoryMegabytes"), Number(patch, "databaseMegabytes"));
         await service.UpdateAsync(entity, change, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(entity);
         return Results.Ok(Show(entity, await settings.RootDomainAsync(context.RequestAborted).ConfigureAwait(false)));

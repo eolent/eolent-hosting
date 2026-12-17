@@ -69,3 +69,11 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Gaps**, none filed yet:
   - A second process in the solution has no template: no Dockerfile, no health endpoint, no signal handling beyond what `Program.cs` does by hand.
   - The two archive readers are one file written twice. The hostile archives are shared by the tests, which is what keeps them equal; a shared package of the product would be the other way, and it would let the Console's code into the process that holds the key to the servers.
+
+## Entry 8: the database and login (B7a)
+
+- **What Eolent gave for free:** the new limit on the application is one property, one validator rule, one check constraint and one migration (`eolent migrations add`); the manifest check told us the operation text had to be refreshed.
+- **What we had to write:** `PostgreSqlDatabases` in the operator (login and database made idempotently, size, read-only switch that ends the open sessions only when the state changes, drop), the Console's answer to a report (`readOnly`, `warning`, T15) and the loop that applies it. The operator now uses `Npgsql`, which is not an Eolent package, so the architecture rule about packages still holds.
+- **A thing the tests found:** every login can connect to the server's default databases (`postgres`, `template1`). That is how PostgreSQL ships; closing them is a step of the server scripts (B7c), not of one application.
+- **Gaps**, none filed yet:
+  - A program that connects as the application's own login can switch `default_transaction_read_only` back for its session. A8 says so: it stops an accident, not an attack.

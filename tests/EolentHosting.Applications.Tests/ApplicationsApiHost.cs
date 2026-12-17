@@ -41,6 +41,9 @@ public sealed class PostgreSql : IAsyncLifetime, IAsyncDisposable
 
     ValueTask IAsyncDisposable.DisposeAsync() => _server.DisposeAsync();
 
+    /// <summary>An administrator connection to the server, for the tests of what the operator does to a shared PostgreSQL.</summary>
+    public string AdministratorConnection => _server.ServerConnectionString;
+
     /// <summary>The module in a real pipeline on a new, empty database.</summary>
     /// <param name="network">Whether requests go over the network to the real web server, which has limits of its own, instead of staying in memory.</param>
     public ApplicationsApiHost Host(bool network = false) => new(_server.EmptyDatabase(Guid.NewGuid().ToString("N")), network);

@@ -53,8 +53,8 @@ public interface IOperatorDispatcher
     /// <summary>Records how a task ended. The same report again is accepted and changes nothing.</summary>
     Task ReportAsync(Guid taskId, TaskReport report, CancellationToken cancellationToken);
 
-    /// <summary>Takes the operator's report (T10, T12): the applications of it that exist, in the tenant of each, and the server in each of those tenants and in the built-in one. It returns the short names that exist nowhere.</summary>
-    Task<IReadOnlyList<string>> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken);
+    /// <summary>Takes the operator's report (T10, T12): the applications of it that exist, in the tenant of each, and the server in each of those tenants and in the built-in one. The answer names the short names that exist nowhere, and the databases over their limit and at 80% of it (T15).</summary>
+    Task<ServerReportAnswer> ReportAsync(ServerReportRequest report, CancellationToken cancellationToken);
 
     /// <summary>Opens the source of a build for the operator that holds its running task (T9, T11), or returns null for anything else.</summary>
     Task<SourceFile?> OpenSourceAsync(Guid taskId, Guid claimToken, CancellationToken cancellationToken);

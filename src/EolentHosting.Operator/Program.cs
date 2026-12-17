@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using EolentHosting.Operator.Databases;
 using EolentHosting.Operator.Engine;
 using EolentHosting.Operator.Link;
 using EolentHosting.Operator.Rendering;
@@ -46,7 +47,11 @@ public static class Program
 
         // The real engine is the next step (B7); until then every change fails with a code that says so.
         IEngine engine = new NoEngine();
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line));
+
+        // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched.
+        var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");
+        IDatabases databases = adminVariable is { Length: > 0 } && Environment.GetEnvironmentVariable(adminVariable) is { Length: > 0 } admin ? new PostgreSqlDatabases(admin) : new NoDatabases();
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {

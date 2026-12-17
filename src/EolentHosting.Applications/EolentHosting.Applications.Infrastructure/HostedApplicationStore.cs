@@ -26,6 +26,7 @@ public sealed class ApplicationsModel : IModuleModel
                 table.HasCheckConstraint("CK_applications_applications_WantedState", In(nameof(HostedApplication.WantedState), WantedStates.All));
                 table.HasCheckConstraint("CK_applications_applications_ObservedState", In(nameof(HostedApplication.ObservedState), ObservedStates.All));
                 table.HasCheckConstraint("CK_applications_applications_MemoryMegabytes", $"\"MemoryMegabytes\" BETWEEN {HostedApplication.MinMemoryMegabytes} AND {HostedApplication.MaxMemoryMegabytes}");
+                table.HasCheckConstraint("CK_applications_applications_DatabaseMegabytes", $"\"DatabaseMegabytes\" BETWEEN {HostedApplication.MinDatabaseMegabytes} AND {HostedApplication.MaxDatabaseMegabytes}");
                 table.HasCheckConstraint("CK_applications_applications_RemovedAt", $"\"RemovedAt\" IS NULL OR \"WantedState\" = '{WantedStates.Removed}'");
             });
             entity.HasKey(static e => e.Id);
