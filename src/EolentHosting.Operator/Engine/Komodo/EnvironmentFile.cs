@@ -16,7 +16,7 @@ public static partial class EnvironmentFile
 
     /// <summary>Writes the file. The values are not in the exception.</summary>
     /// <param name="environment">The variables.</param>
-    /// <exception cref="EngineException">A value has a white space followed by <c>#</c>.</exception>
+    /// <exception cref="EngineException">A value has a white space followed by <c>#</c>, or a line break.</exception>
     public static string Write(IReadOnlyDictionary<string, string> environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
@@ -28,9 +28,9 @@ public static partial class EnvironmentFile
                 throw new EngineException(Refused, "A variable has a name that an environment file cannot hold.");
             }
 
-            if (CommentPattern().IsMatch(value))
+            if (CommentPattern().IsMatch(value) || value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal))
             {
-                throw new EngineException(Refused, $"The value of {name} has a white space followed by a #, which the engine's environment cannot hold.");
+                throw new EngineException(Refused, $"The value of {name} cannot be held by the engine's environment (a white space followed by a #, or a line break).");
             }
 
             _ = text.Append(name).Append('=').Append(value.Contains('\'', StringComparison.Ordinal)

@@ -333,6 +333,8 @@ public sealed class KomodoEngineTests : IDisposable
     [InlineData("a #b")]
     [InlineData("a\t#b")]
     [InlineData("it's #b")]
+    [InlineData("a\nB=c")]
+    [InlineData("a\rB=c")]
     public void C1_a_white_space_before_a_hash_is_refused(string value)
         => Assert.Equal(EnvironmentFile.Refused, Assert.Throws<EngineException>(() => EnvironmentFile.Write(new Dictionary<string, string> { ["A"] = value })).Code);
 
