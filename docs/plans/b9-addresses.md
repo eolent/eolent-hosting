@@ -22,3 +22,9 @@ Written 2026-12-17, with the first real server running. Three slices, each with 
 - **Certificates:** the proxy asks for one per host name (HTTP-01), as soon as a host is in the table. A wildcard certificate (DNS-01) needs a DNS provider's API; it is not needed while the number of applications is small, and a later step can add it without changing the table.
 - **Not in this plan:** the choice of a primary own domain by a person (the table already honours `isPrimary`; the endpoint comes with B11's screens), the hourly look at active domains and their return to pending after 24 hours (N3, later in B9), and what to register at the identity provider (N6: the addresses are shown by the screens, B11).
 - **The per-application network (PRD F7)** is not part of B9: the proxy reaches applications through the one shared network of the trial until the helper that joins networks exists (see `TRIAL.md`).
+
+## Rules the table relies on
+
+- The Console is a single deployment: one tenant owns the whole server, so the table of a routing task is the server's whole table. A multi deployment would have to build it across tenants first.
+- The operator runs one task at a time, so applies happen in claim order and a table made at claim time is never overwritten by an older one. An operator that ran tasks at the same time would need an order of its own.
+
