@@ -138,7 +138,7 @@ public sealed class ConsoleClient(HttpClient http)
         return await ReadAsync<ServerReportAnswer>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Fetches the source of a build; null when the Console does not give it (T11).</summary>
+    /// <summary>Fetches the source of a build; null when the Console does not give it (T11). The whole download, body included, is bound by the client's own time limit (30 minutes in the process), which is far above what an upload of at most the Console's size needs.</summary>
     public async Task<SourceDownload?> OpenSourceAsync(Guid taskId, Guid claimToken, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{Root}/tasks/{taskId}/source", UriKind.Relative));

@@ -57,6 +57,7 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
         ConsoleUrl = new Uri("http://console.test"),
         HeartbeatInterval = TimeSpan.FromMilliseconds(40),
         ReportInterval = TimeSpan.FromMilliseconds(40),
+        ReportTimeout = TimeSpan.FromMilliseconds(150),
         IdleInterval = TimeSpan.FromMilliseconds(20),
         GiveUpResultAfter = TimeSpan.FromSeconds(5),
         Waits = (TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(40)),
@@ -239,6 +240,16 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
     }
 
     // Real time, shifted to the Console's clock: the Console refuses a report from the future (T12), and its test clock is two days back.
+    [Fact]
+    public async Task T5_an_engine_that_does_not_answer_what_runs_does_not_stop_the_heartbeats_of_a_task()
+    {
+        var path = await ApplicationAsync("tickets");
+        var engine = new Recording { OnObserve = static async cancellationToken => { await Task.Delay(Timeout.Infinite, cancellationToken); return new EngineObservation([], 0); } };
+        var deployment = await DeployAsync(path, "hello");
+        Start(engine);
+        await UntilAsync(async () => (await DeploymentAsync(path, deployment)).GetProperty("state").GetString() == "Succeeded", "the deployment although the observation hangs");
+    }
+
     private sealed class SkewedClock(TimeSpan skew) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + skew;
@@ -296,6 +307,8 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
 
         public Func<DeployInstructions, RenderedDeployment, Task<DeployResult>>? OnDeploy { get; set; }
 
+        public Func<CancellationToken, Task<EngineObservation>>? OnObserve { get; set; }
+
         public bool BuildStarted { get; private set; }
 
         public bool BuildCancelled { get; private set; }
@@ -335,6 +348,6 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
         public Task PruneAsync(PruneInstructions instructions, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<EngineObservation> ObserveAsync(CancellationToken cancellationToken)
-            => Task.FromResult(new EngineObservation([new ReportedApplication("tickets", DeployCalled ? "Running" : "None", 4096, 64)], 512));
+            => OnObserve is { } hang ? hang(cancellationToken) : Task.FromResult(new EngineObservation([new ReportedApplication("tickets", DeployCalled ? "Running" : "None", 4096, 64)], 512));
     }
 }
