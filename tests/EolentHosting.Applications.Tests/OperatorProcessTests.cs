@@ -252,15 +252,25 @@ public sealed class OperatorProcessTests(PostgreSql database) : IAsyncLifetime
         await UntilAsync(() => Task.FromResult(!databases.ReadOnly), "the switch back");
     }
 
+    [Fact]
+    public async Task T15_a_database_whose_size_cannot_be_read_does_not_keep_the_report_from_the_console()
+    {
+        var path = await ApplicationAsync("tickets");
+        Start(new Recording(), databases: new FakeDatabases { Fails = true });
+        await UntilAsync(async () => (await GetAsync(path)).GetProperty("databaseBytes").ValueKind == JsonValueKind.Number, "the report with the engine's own size");
+    }
+
     private sealed class FakeDatabases : IDatabases
     {
         public long Size { get; set; }
+
+        public bool Fails { get; init; }
 
         public bool ReadOnly { get; private set; }
 
         public Task EnsureAsync(string application, string password, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<long?> SizeAsync(string application, CancellationToken cancellationToken) => Task.FromResult<long?>(Size);
+        public Task<long?> SizeAsync(string application, CancellationToken cancellationToken) => Fails ? throw new InvalidOperationException("down") : Task.FromResult<long?>(Size);
 
         public Task<bool> SetReadOnlyAsync(string application, bool readOnly, CancellationToken cancellationToken)
         {
