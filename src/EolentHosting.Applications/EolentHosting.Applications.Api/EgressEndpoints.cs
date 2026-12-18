@@ -103,10 +103,9 @@ public static class EgressEndpoints
         }
 
         await store.SetAsync(InstallationSettings.EgressAllowedHosts, SettingLevel.Tenant, EgressHosts.Join(valid), null, context.RequestAborted).ConfigureAwait(false);
-        if (await requests.RequestForListAsync(context.RequestAborted).ConfigureAwait(false))
-        {
-            await unit.CommitAsync(context.RequestAborted).ConfigureAwait(false);
-        }
+        // The list is saved whether or not anything runs that uses it; the task is asked for only when something does.
+        _ = await requests.RequestForListAsync(context.RequestAborted).ConfigureAwait(false);
+        await unit.CommitAsync(context.RequestAborted).ConfigureAwait(false);
 
         return Results.Ok(await ShowAsync(list, settings, context.RequestAborted).ConfigureAwait(false));
     }

@@ -231,6 +231,15 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Egress_the_list_is_kept_when_no_closed_application_runs_and_no_task_is_asked_for()
+    {
+        var stored = await SendAsync(_admin, HttpMethod.Put, "/api/v1/egress/allowed-hosts", new { hosts = TwoGood });
+        Assert.Equal(HttpStatusCode.OK, stored.Status);
+        Assert.Equal(["a.example.com", "b.example.com"], (await GetAsync("/api/v1/egress")).GetProperty("hosts").EnumerateArray().Select(static h => h.GetProperty("host").GetString()!).ToArray());
+        await NothingElseAsync();
+    }
+
+    [Fact]
     public async Task Egress_an_open_application_asks_for_no_list_and_its_deployment_says_open()
     {
         var path = await ApplicationAsync("tickets");
