@@ -385,6 +385,14 @@
       "scope": "tenant"
     },
     {
+      "name": "Applications.OwnDomains",
+      "displayName": "Own domains allowed",
+      "description": "Whether an application may have domains of its own besides its address under the root domain. Off on the dev hosting.",
+      "valueType": "boolean",
+      "default": true,
+      "scope": "tenant"
+    },
+    {
       "name": "Applications.DefaultMemoryMegabytes",
       "displayName": "Memory limit of a new application (MB)",
       "valueType": "integer",
@@ -572,6 +580,12 @@
       "arguments": [
         "hostName"
       ]
+    },
+    {
+      "code": "Applications.Domains.NotAllowed",
+      "status": 409,
+      "description": "The installation does not allow own domains (the setting Applications.OwnDomains is off).",
+      "arguments": []
     },
     {
       "code": "Applications.Domains.UnderRoot",
