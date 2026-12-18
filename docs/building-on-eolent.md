@@ -177,3 +177,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What Eolent gave for free:** nothing: the operator is not an Eolent application. The task queue, the instructions record with a default and the golden-file harness made it small.
 - **Gap carried on:** still nothing closes a real application until the server setup (E3) creates the network and the proxy.
 
+## Entry 22: egress block, slice E4 (what a build reaches)
+
+- **What:** a written measurement of what a build can reach, from the system's own Dockerfiles: four public hosts are needed, and the upload's code runs at three points (MSBuild, npm install scripts, the web build script) with a route out. A command to confirm it on the server, and a proposed decision (the same proxy with a fixed second list for builds).
+- **Where it differs from the plan:** the measurement on the server is not done, because it needs a session on the real server; the document says so and holds the command.
+- **Gap carried on:** builds still have a route out until the build slice (E5) is built.
+
