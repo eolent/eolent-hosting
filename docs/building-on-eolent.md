@@ -179,7 +179,7 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 
 ## Entry 22: egress block, slice E4 (what a build reaches)
 
-- **What:** a written measurement of what a build can reach, from the system's own Dockerfiles: four public hosts are needed, and the upload's code runs at three points (MSBuild, npm install scripts, the web build script) with a route out. A command to confirm it on the server, and a proposed decision (the same proxy with a fixed second list for builds).
+- **What:** a written measurement of what a build can reach, from the system's own Dockerfiles: the .NET steps are fixed to two public hosts, the npm step takes its hosts from the upload's own files, and the upload's code runs at three points (MSBuild, npm install scripts, the web build script) with a route out. A command to confirm it on the server, and a proposed decision (the same proxy with a fixed second list for builds).
 - **Where it differs from the plan:** the measurement on the server is not done, because it needs a session on the real server; the document says so and holds the command.
 - **Gap carried on:** builds still have a route out until the build slice (E5) is built.
 

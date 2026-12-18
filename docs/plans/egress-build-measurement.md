@@ -12,10 +12,10 @@ The Dockerfiles, the ignore files and `nuget.config` are the system's own (U7): 
 | `dotnet restore` (locked mode, source fixed to `api.nuget.org`) | `api.nuget.org` | the SDK; the **upload's project files** can add MSBuild targets that run here |
 | `dotnet publish` | nothing needed | the SDK; **MSBuild targets and analysers of the upload run** |
 | `apk add krb5-libs` (runtime stage) | the Alpine package mirror | fixed line |
-| `npm ci` (web) | `registry.npmjs.org` (the lock file names the tarballs) | npm; **`postinstall` scripts of any dependency run** |
+| `npm ci` (web) | **whatever the upload's `package.json` and lock file name**: `registry.npmjs.org` normally, but a lock entry's `resolved` field or a git or http(s) dependency can name any host; neither file is a system file | npm; **`postinstall` scripts of any dependency run** |
 | `npm run build` | nothing needed | **the upload's own `package.json` script and Vite config** |
 
-What this says: a build needs three or four public hosts and nothing else, but it runs code of the upload at three points (MSBuild, npm install scripts, the web build script), and today those have a route to anywhere. The builder's limits (memory, processors, no secret, R1) hold them; the route out is the open risk.
+What this says: the .NET steps are fixed to `api.nuget.org` and the Alpine mirror; the npm step is **not fixed by the files** (the upload decides its hosts), so the measurement in part two is the only evidence of what a web build reaches, and only a list held by the proxy (option B) bounds it. A build runs code of the upload at three points (MSBuild, npm install scripts, the web build script), and today those have a route to anywhere. The builder's limits (memory, processors, no secret, R1) hold them; the route out is the open risk.
 
 ## 2. To confirm on the server (not done yet)
 
@@ -28,7 +28,7 @@ tcpdump -n -i any 'not port 22' -w /tmp/build.pcap &   # then start a deployment
 tcpdump -n -r /tmp/build.pcap 'tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0' | awk '{print $5}' | sort | uniq -c | sort -rn | head -40
 ```
 
-Expected: the addresses of `api.nuget.org`, `registry.npmjs.org`, the Alpine mirror and the registries of the base images. Anything else is a finding. Also confirm: whether the build's containers can be given a proxy and a network (the engine's builder options), and whether the base-image pulls of the daemon are outside the network of the build steps.
+Expected for the template: the addresses of `api.nuget.org`, `registry.npmjs.org`, the Alpine mirror and the registries of the base images. Anything else is a finding. Remember that this shows one upload: a web upload can name other hosts in its lock file, which only the proxy list stops. Also confirm: whether the build's containers can be given a proxy and a network (the engine's builder options), and whether the base-image pulls of the daemon are outside the network of the build steps.
 
 ## 3. Decision proposed
 
