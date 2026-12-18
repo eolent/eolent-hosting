@@ -13,7 +13,7 @@
 	# The API and its description go to the host. Nothing else of the host is reachable from outside: not /health (the operator reads it inside the network) and no other path.
 	@api path /api/* /openapi/*
 	handle @api {
-		reverse_proxy host:8080
+		reverse_proxy {$HOST_UPSTREAM:host:8080}
 	}
 
 	@health path /health /health/*

@@ -38,6 +38,7 @@ public sealed class NamesTests
     [InlineData("Authentication__Authority")]
     [InlineData("DOTNET_STARTUP_HOOKS")]
     [InlineData("SITE_ADDRESS")]
+    [InlineData("HOST_UPSTREAM")]
     public void C4_a_name_the_renderer_uses_is_reserved_in_any_case(string name) => Assert.True(ValueNames.IsReserved(name));
 
     [Theory]

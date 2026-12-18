@@ -170,6 +170,7 @@ public sealed class RendererTests
     [InlineData("APP_CONNECTION")]
     [InlineData("app_connection")]
     [InlineData("SITE_ADDRESS")]
+    [InlineData("HOST_UPSTREAM")]
     [InlineData("PATH")]
     [InlineData("HOME")]
     [InlineData("POSTGRES_USER")]
@@ -407,6 +408,8 @@ public sealed class RendererTests
         Assert.Equal("https://login.example.test", environment["Authentication__Authority"]);
         Assert.Equal("https://login.example.test", environment["AUTHENTICATION_AUTHORITY"]);
         Assert.Equal(":8080", environment["SITE_ADDRESS"]);
+        // On a network that applications share, the bare name host is every application's host: the web container names its own.
+        Assert.Equal("tickets-host:8080", environment["HOST_UPSTREAM"]);
         Assert.Equal("admin@example.test", environment["Identity__Bootstrap__TenantAdministrators__0"]);
         Assert.Equal("smtp.example.test", environment["Smtp__Host"]);
     }

@@ -72,6 +72,7 @@ services:
       retries: 3
     environment:
       "AUTHENTICATION_AUTHORITY": "${AUTHENTICATION_AUTHORITY}"
+      "HOST_UPSTREAM": "${HOST_UPSTREAM}"
       "SITE_ADDRESS": "${SITE_ADDRESS}"
   migrate:
     image: "eolent-app/tickets-host@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

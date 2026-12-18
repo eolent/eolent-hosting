@@ -55,7 +55,7 @@ public static class ComposeRenderer
         var values = Values(instructions);
         var host = HostEnvironment(application, server, instructions, values);
         // Settings that only the web container reads have nowhere to go without one, and are ignored (PRD, F6).
-        var web = instructions.WebImageDigest is null ? new SortedDictionary<string, string>(StringComparer.Ordinal) : WebEnvironment(values);
+        var web = instructions.WebImageDigest is null ? new SortedDictionary<string, string>(StringComparer.Ordinal) : WebEnvironment(values, application);
         var environment = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var variable in host.Concat(web))
         {
@@ -152,9 +152,9 @@ public static class ComposeRenderer
     }
 
     // The sign-in values are built into the files of the web project (C6) and do not exist at run time; the web container only needs to know where the identity provider is.
-    private static SortedDictionary<string, string> WebEnvironment(Dictionary<string, string> values)
+    private static SortedDictionary<string, string> WebEnvironment(Dictionary<string, string> values, string application)
     {
-        var web = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["SITE_ADDRESS"] = ":" + HostPort.ToString(CultureInfo.InvariantCulture) };
+        var web = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["SITE_ADDRESS"] = ":" + HostPort.ToString(CultureInfo.InvariantCulture), ["HOST_UPSTREAM"] = application + "-host:" + HostPort.ToString(CultureInfo.InvariantCulture) };
         Map(values, web, Names.Authority, "AUTHENTICATION_AUTHORITY");
         Map(values, web, Names.WebConnectOrigins, "WEB_CONNECT_ORIGINS");
         return web;

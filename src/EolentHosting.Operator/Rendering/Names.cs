@@ -50,7 +50,7 @@ public static partial class Names
     /// <summary>The names that people cannot set (C4), exactly.</summary>
     public static readonly IReadOnlyList<string> ReservedNames =
     [
-        DatabasePassword, TokenSigningKey, "APP_CONNECTION", "APP_VERSION", "SITE_ADDRESS", "HTTP_PORT", "HTTPS_PORT", "PGGSSENCMODE", "PATH", "HOME",
+        DatabasePassword, TokenSigningKey, "APP_CONNECTION", "APP_VERSION", "SITE_ADDRESS", "HOST_UPSTREAM", "HTTP_PORT", "HTTPS_PORT", "PGGSSENCMODE", "PATH", "HOME",
         "Tokens__SigningKey", "Authentication__Authority", "Authentication__Audience",
     ];
 
