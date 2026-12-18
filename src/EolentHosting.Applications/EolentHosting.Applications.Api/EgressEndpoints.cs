@@ -47,7 +47,7 @@ public static class EgressEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/api/v1/egress", (Func<HttpContext, EgressList, InstallationSettings, Task<IResult>>)GetAsync)
             .RequirePermission("Applications.Applications.Read")
-            .EolentOperation(Module, "applicationsEgressGet", Tenancy.TenantScoped, nameof(HostedApplication), "The mode that a new application gets and the hosts that closed applications may reach: the installation's list and, for each closed application that signs in at an identity provider, its host.")
+            .EolentOperation(Module, "applicationsEgressGet", Tenancy.TenantScoped, nameof(HostedApplication), "The mode that a new application gets and the hosts that closed applications may reach: the installation's list and, for each closed application that signs in at the installation's own identity provider, its host.")
             .Produces<EgressResponse>(StatusCodes.Status200OK);
         endpoints.MapPut("/api/v1/egress/allowed-hosts", (Func<HttpContext, EgressList, EgressRequests, InstallationSettings, ISettings, IUnitOfWork, Task<IResult>>)SetHostsAsync)
             .RequirePermission("Applications.Egress.Manage")

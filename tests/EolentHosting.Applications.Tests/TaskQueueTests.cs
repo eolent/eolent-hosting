@@ -212,6 +212,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     public async Task Egress_a_deployment_carries_the_mode_and_a_closed_application_asks_for_the_list_with_its_sign_in_host()
     {
         _ = await SetSettingAsync("Applications.Egress.Default", "closed");
+        _host.Configure("Authentication:Authority", "https://idp.example.com");
         var path = await ApplicationAsync("tickets");
         _ = await DeployAsync(path);
         await DoneAsync(await NextAsync(TaskKinds.Build), Built());
@@ -231,6 +232,30 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(AllThree, stored.Body.GetProperty("hosts").EnumerateArray().Select(static h => h.GetProperty("host").GetString()!).ToArray());
         var again = await NextEgressAsync();
         Assert.Equal(AllThree, Strings(again.GetProperty("instructions").GetProperty("hosts")));
+    }
+
+    [Fact]
+    public async Task Egress_an_authority_that_an_application_names_itself_is_not_put_on_the_list()
+    {
+        _ = await SetSettingAsync("Applications.Egress.Default", "closed");
+        _host.Configure("Authentication:Authority", "https://idp.example.com");
+        var path = await ApplicationAsync("tickets");
+
+        // Its own setting says another host than the installation's issuer.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_admin, HttpMethod.Get, path + "/settings")).Status);
+        var settings = (await GetAsync(path + "/settings")).GetProperty("items").EnumerateArray().First(static s => s.GetProperty("name").GetString() == "AUTHENTICATION_AUTHORITY");
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, new Uri(path + "/settings/" + settings.GetProperty("id").GetString(), UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { value = "https://evil.example.net" }, "application/merge-patch+json") };
+        patch.Headers.TryAddWithoutValidation("If-Match", $"\"{settings.GetProperty("version").GetString()}\"");
+        using (var changed = await _admin.SendAsync(patch))
+        {
+            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+        }
+
+        _ = await DeployAsync(path);
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        await DoneAsync(await NextAsync(TaskKinds.Deploy), Ran());
+        var egress = await NextEgressAsync();
+        Assert.Empty(egress.GetProperty("instructions").GetProperty("hosts").EnumerateArray());
     }
 
     [Fact]

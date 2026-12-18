@@ -42,8 +42,15 @@ public sealed class EgressRequests(IServiceProvider provider, IOperatorTaskStore
     }
 }
 
-/// <summary>Who may be reached by the closed applications: the installation's list, and the host of the sign-in of each closed application that uses an identity provider (G3).</summary>
-public sealed class EgressList(IHostedApplicationStore applications, IApplicationPartsStore parts, InstallationSettings settings)
+/// <summary>
+/// Who may be reached by the closed applications: the installation's list, and the host of the sign-in of each closed application that uses the installation's own identity provider (G3).
+/// An application's sign-in address is its own setting, so a host is added only when it is the host of the installation's issuer: an application that names another host cannot put it on the list.
+/// </summary>
+/// <param name="applications">The applications.</param>
+/// <param name="parts">Their settings.</param>
+/// <param name="settings">The installation's settings.</param>
+/// <param name="issuerHost">The host of the installation's own identity provider, or null.</param>
+public sealed class EgressList(IHostedApplicationStore applications, IApplicationPartsStore parts, InstallationSettings settings, string? issuerHost)
 {
     /// <summary>One host of the list and why it is there.</summary>
     /// <param name="Host">The host name.</param>
@@ -59,7 +66,7 @@ public sealed class EgressList(IHostedApplicationStore applications, IApplicatio
         foreach (var application in (await applications.RunningAsync(cancellationToken).ConfigureAwait(false)).Where(static a => a.Egress == EgressModes.Closed && a.SignInMode == SignInModes.Oidc))
         {
             var authority = (await parts.SettingsAsync(application.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(static s => DeploymentErrors.Same(s.Name, ValueNames.Authority))?.Value;
-            if (EgressHosts.HostOf(authority) is { } host && !listed.Contains(host))
+            if (EgressHosts.HostOf(authority) is { } host && host == issuerHost && !listed.Contains(host))
             {
                 entries.Add(new Entry(host, application.Slug));
             }

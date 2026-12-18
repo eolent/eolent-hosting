@@ -374,7 +374,7 @@
       "operationId": "applicationsEgressGet",
       "method": "GET",
       "path": "/api/v1/egress",
-      "description": "The mode that a new application gets and the hosts that closed applications may reach: the installation's list and, for each closed application that signs in at an identity provider, its host.",
+      "description": "The mode that a new application gets and the hosts that closed applications may reach: the installation's list and, for each closed application that signs in at the installation's own identity provider, its host.",
       "permission": "Applications.Applications.Read",
       "tenancy": "tenantScoped",
       "entity": "HostedApplication"
@@ -435,7 +435,7 @@
     {
       "name": "Applications.Egress.AllowedHosts",
       "displayName": "Hosts that closed applications may reach",
-      "description": "Exact host names, one on a line. Change it through the egress endpoint, which refuses a name that is not a plain host name; the sign-in host of a closed application is added by the Console.",
+      "description": "Exact host names, one on a line. Change it through the egress endpoint, which refuses a name that is not a plain host name; the sign-in host of a closed application is added by the Console only when it is the installation's own identity provider.",
       "valueType": "string",
       "default": "",
       "scope": "tenant"
