@@ -20,6 +20,11 @@
       "parent": "Applications.Applications"
     },
     {
+      "name": "Applications.Egress.Manage",
+      "displayName": "Set whether an application may reach the internet, and the hosts that closed applications may reach",
+      "parent": "Applications.Applications"
+    },
+    {
       "name": "Applications.Applications.Manage",
       "displayName": "Change the name, modes and limits of an application",
       "parent": "Applications.Applications"
@@ -366,6 +371,33 @@
       "entity": "SourceUpload"
     },
     {
+      "operationId": "applicationsEgressGet",
+      "method": "GET",
+      "path": "/api/v1/egress",
+      "description": "The mode that a new application gets and the hosts that closed applications may reach: the installation's list and, for each closed application that signs in at an identity provider, its host.",
+      "permission": "Applications.Applications.Read",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsEgressHostsSet",
+      "method": "PUT",
+      "path": "/api/v1/egress/allowed-hosts",
+      "description": "Replace the installation's list of hosts that closed applications may reach. Every name is checked first: an address, a wildcard, a port or a path is refused with 400 and the position of the name, and nothing is stored.",
+      "permission": "Applications.Egress.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
+      "operationId": "applicationsEgressModeSet",
+      "method": "PUT",
+      "path": "/api/v1/applications/{applicationId}/egress",
+      "description": "Set whether an application may reach the internet (open or closed). It is the plan that decides, so this is not part of changing an application; it takes effect with the next deployment.",
+      "permission": "Applications.Egress.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
       "operationId": "applicationsServerGet",
       "method": "GET",
       "path": "/api/v1/server",
@@ -390,6 +422,22 @@
       "description": "Whether an application may have domains of its own besides its address under the root domain. Off on the dev hosting.",
       "valueType": "boolean",
       "default": true,
+      "scope": "tenant"
+    },
+    {
+      "name": "Applications.Egress.Default",
+      "displayName": "Internet access of a new application",
+      "description": "open: no restriction. closed: no route out except through the proxy with the allowed hosts. Any other value counts as closed. Set from the plans when they exist.",
+      "valueType": "string",
+      "default": "open",
+      "scope": "tenant"
+    },
+    {
+      "name": "Applications.Egress.AllowedHosts",
+      "displayName": "Hosts that closed applications may reach",
+      "description": "Exact host names, one on a line. Change it through the egress endpoint, which refuses a name that is not a plain host name; the sign-in host of a closed application is added by the Console.",
+      "valueType": "string",
+      "default": "",
       "scope": "tenant"
     },
     {

@@ -23,6 +23,7 @@ public sealed class ApplicationsModel : IModuleModel
             {
                 table.HasCheckConstraint("CK_applications_applications_TenancyMode", In(nameof(HostedApplication.TenancyMode), TenancyModes.All));
                 table.HasCheckConstraint("CK_applications_applications_SignInMode", In(nameof(HostedApplication.SignInMode), SignInModes.All));
+                table.HasCheckConstraint("CK_applications_applications_Egress", In(nameof(HostedApplication.Egress), EgressModes.All));
                 table.HasCheckConstraint("CK_applications_applications_WantedState", In(nameof(HostedApplication.WantedState), WantedStates.All));
                 table.HasCheckConstraint("CK_applications_applications_ObservedState", In(nameof(HostedApplication.ObservedState), ObservedStates.All));
                 table.HasCheckConstraint("CK_applications_applications_MemoryMegabytes", $"\"MemoryMegabytes\" BETWEEN {HostedApplication.MinMemoryMegabytes} AND {HostedApplication.MaxMemoryMegabytes}");
@@ -36,6 +37,7 @@ public sealed class ApplicationsModel : IModuleModel
             entity.Property(static e => e.Server).HasMaxLength(50).IsRequired();
             entity.Property(static e => e.TenancyMode).HasMaxLength(10).IsRequired();
             entity.Property(static e => e.SignInMode).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.Egress).HasMaxLength(10).IsRequired().HasDefaultValue(EgressModes.Open);
             entity.Property(static e => e.WantedState).HasMaxLength(10).IsRequired();
             entity.Property(static e => e.ObservedState).HasMaxLength(10).IsRequired();
             entity.HasIndex(static e => new { e.TenantId, e.Slug }).IsUnique().HasFilter("\"RemovedAt\" IS NULL");

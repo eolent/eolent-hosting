@@ -67,6 +67,12 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>How many built releases are kept beside the running and the previous one (R4).</summary>
     public const string KeptReleases = "Applications.KeptReleases";
 
+    /// <summary>Whether a new application may reach the internet: <c>open</c> or <c>closed</c> (egress block plan, G5).</summary>
+    public const string EgressDefault = "Applications.Egress.Default";
+
+    /// <summary>The hosts that closed applications may reach through the egress proxy; written through the egress endpoint, which checks every name.</summary>
+    public const string EgressAllowedHosts = "Applications.Egress.AllowedHosts";
+
     private const long Megabyte = 1024 * 1024;
 
     /// <summary>The root domain in its normal form, or null when there is none or the setting is not a host name.</summary>
@@ -76,6 +82,17 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>Whether own domains are allowed on this installation: on unless the setting says off.</summary>
     public async Task<bool> OwnDomainsAllowedAsync(CancellationToken cancellationToken)
         => await settings.GetAsync<bool>(OwnDomains, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+    /// <summary>The egress mode of a new application. A value that is not a mode closes it: a typo must not open an application.</summary>
+    public async Task<string> EgressDefaultAsync(CancellationToken cancellationToken)
+    {
+        var value = (await settings.GetAsync<string>(EgressDefault, cancellationToken: cancellationToken).ConfigureAwait(false))?.Trim().ToLowerInvariant();
+        return string.IsNullOrEmpty(value) ? EgressModes.Open : EgressModes.All.Contains(value) ? value : EgressModes.Closed;
+    }
+
+    /// <summary>The allowed hosts as stored: the valid ones, and the entries that were not valid and are not passed on.</summary>
+    public async Task<(IReadOnlyList<string> Hosts, IReadOnlyList<string> Invalid)> EgressAllowedHostsAsync(CancellationToken cancellationToken)
+        => EgressHosts.Parse(await settings.GetAsync<string>(EgressAllowedHosts, cancellationToken: cancellationToken).ConfigureAwait(false));
 
     /// <summary>The default memory limit, kept inside the limits an application may have.</summary>
     public async Task<int> DefaultMemoryMegabytesAsync(CancellationToken cancellationToken)

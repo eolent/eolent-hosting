@@ -26,7 +26,7 @@ erDiagram
 
 ## 2. Settings, not tables
 
-`Applications.RootDomain` (empty), `Applications.MaxUploadMegabytes` (200), `Applications.MaxUnpackedMegabytes` (1024), `Applications.BuildTimeoutMinutes` (20), `Applications.DefaultMemoryMegabytes` (512), `Applications.DefaultDatabaseMegabytes` (5120, step B6), `Applications.KeptReleases` (5), `Applications.VersionCheck` (on).
+`Applications.RootDomain` (empty), `Applications.MaxUploadMegabytes` (200), `Applications.MaxUnpackedMegabytes` (1024), `Applications.BuildTimeoutMinutes` (20), `Applications.DefaultMemoryMegabytes` (512), `Applications.DefaultDatabaseMegabytes` (5120, step B6), `Applications.KeptReleases` (5), `Applications.Egress.Default` (`open`; a value that is not a mode counts as `closed`), `Applications.Egress.AllowedHosts` (empty; written only through `PUT /api/v1/egress/allowed-hosts`, which checks every name), `Applications.VersionCheck` (on).
 
 The operator's credential is configuration of the two processes, not a setting (T7). So are the engine's address and key and the database administrator's login, which only the operator has.
 
@@ -44,6 +44,7 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `tenancyMode` | text(10) | no | `single`, `multi` (A2) |
 | `signInMode` | text(10) | no | `oidc`, `own` (A2) |
 | `memoryMegabytes` | int | no | A6 |
+| `egress` | text(10) | no | `open` or `closed`: whether its containers may reach the internet (egress block plan). New applications take `Applications.Egress.Default`; changed only at `PUT /api/v1/applications/{id}/egress` with the permission `Applications.Egress.Manage`; takes effect with the next deployment. |
 | `databaseMegabytes` | int | no | A8; default 5120 |
 | `wantedState` | text(10) | no | `running`, `stopped`, `removed` |
 | `observedState` | text(10) | no | PRD section 5 |
@@ -55,7 +56,7 @@ The class is `HostedApplication`, and that of Domain is `ApplicationDomain`: `Ap
 | `settingsDeployedAt` | timestamp | yes | When the instructions of the last successful deployment were built |
 | `removedAt` | timestamp | yes | When the removal **finished** |
 
-Checks: the states and modes in their sets; `memoryMegabytes` between 128 and 16384; `databaseMegabytes` between 100 and 1048576; `removedAt` only when `wantedState` is `removed`.
+Checks: the states and modes in their sets (`egress` is `open` or `closed`); `memoryMegabytes` between 128 and 16384; `databaseMegabytes` between 100 and 1048576; `removedAt` only when `wantedState` is `removed`.
 Indexes: unique `(tenantId, slug)` where `removedAt is null` (A1, X2).
 
 ### ApplicationSetting (versioned)
@@ -161,7 +162,7 @@ A deployment becomes `running` when the first of its tasks is claimed, the build
 |---|---|---|---|
 | `applicationId` | uuid | no | Foreign key to Application |
 | `server` | text(50) | no | Copied from the application |
-| `kind` | text(50) | no | `release.build`, `deployment.run`, `application.start`, `application.stop`, `application.remove`, `releases.prune` (R4), `domains.check`, `domains.route`; other modules register theirs (T8) |
+| `kind` | text(50) | no | `release.build`, `deployment.run`, `application.start`, `application.stop`, `application.remove`, `releases.prune` (R4), `domains.check`, `egress.apply`, `domains.route`; other modules register theirs (T8) |
 | `subjectId` | uuid | no | The record the task is for, in the module that owns the kind. No foreign key |
 | `requiresTaskId` | uuid | yes | Foreign key to OperatorTask (T3); set to null when that one is deleted |
 | `state` | text(10) | no | `queued`, `running`, `succeeded`, `failed`, `cancelled`, `lost` |

@@ -70,6 +70,9 @@ public static class TaskKinds
 
     /// <summary>Look whether the own domains of an application lead to this server (N3): <see cref="DomainCheckInstructions"/>, <see cref="DomainCheckResult"/>.</summary>
     public const string DomainCheck = "domains.check";
+
+    /// <summary>Make the egress proxy let closed applications reach exactly these hosts (egress block plan): <see cref="EgressInstructions"/>. The list is the whole one, made when the task is claimed.</summary>
+    public const string Egress = "egress.apply";
 }
 
 /// <summary>The values that are built into the web project (C6). None is a secret.</summary>
@@ -103,6 +106,7 @@ public sealed record BuildResult(string? HostImageDigest, string? WebImageDigest
 /// <param name="MemoryMegabytes">The memory limit of the host.</param>
 /// <param name="Settings">The settings by name.</param>
 /// <param name="Secrets">The secrets by name.</param>
+/// <param name="Egress"><c>open</c> or <c>closed</c>: whether the application may reach the internet (egress block plan). An operator that does not know the field treats the application as open.</param>
 public sealed record DeployInstructions(
     string Application,
     int Release,
@@ -113,7 +117,8 @@ public sealed record DeployInstructions(
     string SignInMode,
     int MemoryMegabytes,
     IReadOnlyDictionary<string, string> Settings,
-    IReadOnlyDictionary<string, string> Secrets)
+    IReadOnlyDictionary<string, string> Secrets,
+    string Egress = "open")
 {
     /// <summary>Does not print the values.</summary>
     public override string ToString() => $"DeployInstructions {{ Application = {Application}, Release = {Release} }}";
@@ -192,3 +197,7 @@ public sealed record DomainChecked(string Host, bool Resolves, string? Note);
 /// <summary>The answer to <see cref="DomainCheckInstructions"/>.</summary>
 /// <param name="Hosts">One entry per host asked for.</param>
 public sealed record DomainCheckResult(IReadOnlyList<DomainChecked> Hosts);
+
+/// <summary>The hosts that closed applications may reach (egress block plan).</summary>
+/// <param name="Hosts">Exact host names in lower case, sorted, without duplicates; each one valid.</param>
+public sealed record EgressInstructions(IReadOnlyList<string> Hosts);

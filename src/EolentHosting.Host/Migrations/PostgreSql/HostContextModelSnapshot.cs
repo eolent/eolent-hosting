@@ -1207,6 +1207,13 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.Property<int>("DatabaseMegabytes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Egress")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("open");
+
                     b.Property<long?>("KeyRingBytes")
                         .HasColumnType("bigint");
 
@@ -1288,6 +1295,8 @@ namespace EolentHosting.Host.Migrations.PostgreSql
                     b.ToTable("applications_applications", null, t =>
                         {
                             t.HasCheckConstraint("CK_applications_applications_DatabaseMegabytes", "\"DatabaseMegabytes\" BETWEEN 100 AND 1048576");
+
+                            t.HasCheckConstraint("CK_applications_applications_Egress", "\"Egress\" IN ('open', 'closed')");
 
                             t.HasCheckConstraint("CK_applications_applications_MemoryMegabytes", "\"MemoryMegabytes\" BETWEEN 128 AND 16384");
 

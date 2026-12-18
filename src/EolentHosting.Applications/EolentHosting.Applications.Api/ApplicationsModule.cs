@@ -49,6 +49,8 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<DeploymentService>();
         services.TryAddScoped<RetentionService>();
         services.TryAddScoped<RoutingRequests>();
+        services.TryAddScoped<EgressRequests>();
+        services.TryAddScoped<EgressList>();
         services.TryAddScoped<DomainChecks>();
         services.TryAddEnumerable([
             ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
@@ -59,6 +61,7 @@ public sealed class ApplicationsModule : EolentModule
             ServiceDescriptor.Scoped<IOperatorTaskHandler, RemovalHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, RoutingHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, DomainCheckHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, EgressHandler>(),
         ]);
         services.TryAddSingleton<WatchStart>();
         services.TryAddSingleton<IOperatorDispatcher, OperatorDispatcher>();

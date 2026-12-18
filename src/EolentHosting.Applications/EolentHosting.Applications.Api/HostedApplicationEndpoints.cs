@@ -26,6 +26,7 @@ public sealed record HostedApplicationResponse(
     string SignInMode,
     int MemoryMegabytes,
     int DatabaseMegabytes,
+    string Egress,
     string WantedState,
     string ObservedState,
     DateTimeOffset? ObservedAt,
@@ -111,6 +112,7 @@ public static class HostedApplicationEndpoints
         entity.SignInMode,
         entity.MemoryMegabytes,
         entity.DatabaseMegabytes,
+        entity.Egress,
         entity.WantedState,
         entity.ObservedState,
         entity.ObservedAt,
@@ -153,6 +155,12 @@ public static class HostedApplicationEndpoints
         {
             // Said, not ignored: the short name never changes (A1).
             throw new EolentValidationException([ValidationItem.Invalid("/slug")]);
+        }
+
+        if (patch.TryGetProperty("egress", out _))
+        {
+            // Said, not ignored: it is set from the plan, at its own endpoint and with its own permission.
+            throw new EolentValidationException([ValidationItem.Invalid("/egress")]);
         }
 
         // A property that is absent is left alone; none of them can be cleared.
