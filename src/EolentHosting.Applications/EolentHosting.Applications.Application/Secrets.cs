@@ -52,6 +52,9 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The domain under which every application gets an address (N1).</summary>
     public const string RootDomain = "Applications.RootDomain";
 
+    /// <summary>Whether an application may have domains of its own (N2); the dev hosting does not allow them, production does.</summary>
+    public const string OwnDomains = "Applications.OwnDomains";
+
     /// <summary>The memory limit of a new application (A6).</summary>
     public const string DefaultMemoryMegabytes = "Applications.DefaultMemoryMegabytes";
 
@@ -69,6 +72,10 @@ public sealed class InstallationSettings(ISettings settings)
     /// <summary>The root domain in its normal form, or null when there is none or the setting is not a host name.</summary>
     public async Task<string?> RootDomainAsync(CancellationToken cancellationToken)
         => HostNames.Normalize(await settings.GetAsync<string>(RootDomain, cancellationToken: cancellationToken).ConfigureAwait(false));
+
+    /// <summary>Whether own domains are allowed on this installation: on unless the setting says off.</summary>
+    public async Task<bool> OwnDomainsAllowedAsync(CancellationToken cancellationToken)
+        => await settings.GetAsync<bool>(OwnDomains, cancellationToken: cancellationToken).ConfigureAwait(false);
 
     /// <summary>The default memory limit, kept inside the limits an application may have.</summary>
     public async Task<int> DefaultMemoryMegabytesAsync(CancellationToken cancellationToken)
