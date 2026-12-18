@@ -122,7 +122,18 @@ public static class SystemFiles
         => resolved.StartsWith("https://registry.npmjs.org/", StringComparison.Ordinal)
             || (resolved.StartsWith("file:", StringComparison.Ordinal) && resolved[5..] is { Length: > 0 } path && !Path.IsPathRooted(path) && !path.StartsWith('/') && !path.Contains("..", StringComparison.Ordinal) && !path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal));
 
-    private static bool IsPlainVersion(string version) => version.StartsWith("npm:", StringComparison.Ordinal) || !(version.Contains('/', StringComparison.Ordinal) || version.Contains(':', StringComparison.Ordinal));
+    private static bool IsPlainVersion(string version)
+    {
+        // An alias names a package and then what it is taken from: that part is judged like any version.
+        if (version.StartsWith("npm:", StringComparison.Ordinal))
+        {
+            var spec = version[4..];
+            var at = spec.LastIndexOf('@');
+            version = at > 0 ? spec[(at + 1)..] : string.Empty;
+        }
+
+        return !(version.Contains('/', StringComparison.Ordinal) || version.Contains(':', StringComparison.Ordinal));
+    }
 
     // The one project that ends in .Host.csproj below src: its folder and its assembly name.
     private static (string Directory, string Name) FindHost(string root)

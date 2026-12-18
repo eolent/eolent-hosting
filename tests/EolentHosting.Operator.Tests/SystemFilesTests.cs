@@ -136,6 +136,8 @@ public sealed class SystemFilesTests : IDisposable
         File.Delete(Path.Combine(_root, "web", "npm-shrinkwrap.json"));
         Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"git+ssh://git@example.net/a.git#abc\"},\"b\":{\"version\":\"github:user/b#abc\"}}}");
         _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
+        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"npm:@scope/p@git+ssh://git@example.net/p.git\"}}}");
+        _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
         Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"1.2.3-beta.1+build.5\"},\"b\":{\"version\":\"npm:left-pad@1.3.0\"}}}");
         _ = SystemFiles.Apply(_root);
     }
