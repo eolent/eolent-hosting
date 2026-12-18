@@ -55,6 +55,15 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void Egress_the_file_and_the_environment_of_a_closed_application_are_as_reviewed()
+    {
+        var closed = Oidc() with { Egress = "closed" };
+        var rendered = ComposeRenderer.Render(closed, new ServerProfile(sharedNetwork: "eolent-apps", closedNetwork: "eolent-apps-closed", egressProxy: "egress-proxy:3128"));
+        Golden("oidc-single-with-web-closed.compose.yaml", rendered.ComposeFile);
+        Golden("oidc-single-with-web-closed.env", string.Concat(rendered.Environment.Select(static v => $"{v.Key}={v.Value}\n")));
+    }
+
+    [Fact]
     public void F7_a_shared_network_of_the_trial_is_named_as_an_external_one_and_without_it_each_application_has_its_own()
     {
         var shared = ComposeRenderer.Render(Oidc(), new ServerProfile(sharedNetwork: "eolent-apps")).ComposeFile;

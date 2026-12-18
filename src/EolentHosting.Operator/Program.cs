@@ -45,7 +45,9 @@ public static class Program
             Environment.GetEnvironmentVariable("OPERATOR_IMAGE_PREFIX") is { Length: > 0 } prefix ? prefix : "eolent-app",
             Environment.GetEnvironmentVariable("OPERATOR_DATABASE_HOST") is { Length: > 0 } host ? host : "postgres",
             int.TryParse(Environment.GetEnvironmentVariable("OPERATOR_DATABASE_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 5432,
-            Environment.GetEnvironmentVariable("OPERATOR_SHARED_NETWORK") is { Length: > 0 } shared ? shared : null);
+            Environment.GetEnvironmentVariable("OPERATOR_SHARED_NETWORK") is { Length: > 0 } shared ? shared : null,
+            Environment.GetEnvironmentVariable("OPERATOR_CLOSED_NETWORK") is { Length: > 0 } closedNetwork ? closedNetwork : null,
+            Environment.GetEnvironmentVariable("OPERATOR_EGRESS_PROXY") is { Length: > 0 } egressProxy ? egressProxy : null);
         using var http = new HttpClient { BaseAddress = settings.ConsoleUrl, Timeout = TimeSpan.FromMinutes(30) };
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);
@@ -104,8 +106,10 @@ public static class Program
             addresses = new AddressSettings(proxyAdmin, new DnsDomainChecker(own), consoleRoute, socket, Environment.GetEnvironmentVariable("OPERATOR_ACME_EMAIL") is { Length: > 0 } email ? email : null);
         }
 
+        // The egress block: where the egress proxy reads its list of hosts. Without it an egress task fails with Operator.Egress.NotConfigured, and a closed application is refused by the renderer (OPERATOR_CLOSED_NETWORK, OPERATOR_EGRESS_PROXY).
+        EgressSettings? egress = Environment.GetEnvironmentVariable("OPERATOR_EGRESS_FILTER") is { Length: > 0 } filter ? new EgressSettings(new FileEgressProxy(filter)) : null;
         using var disposeProxyAdmin = proxyAdmin;
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder, addresses: addresses), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder, addresses: addresses, egress: egress), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
