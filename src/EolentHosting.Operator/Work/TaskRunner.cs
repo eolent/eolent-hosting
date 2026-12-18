@@ -60,7 +60,7 @@ public sealed record AddressSettings(IProxy Proxy, IDomainChecker Domains, Conso
 /// Does one task (PRD, T9, T13, T14): checks and unpacks the source, renders the deployment, asks the engine, and turns everything that goes wrong into a failure with a code and a log without secrets. It throws nothing
 /// except when the process is stopped.
 /// </summary>
-public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes, AddressSettings? addresses = null, EgressSettings? egress = null)
+public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes, AddressSettings? addresses = null, EgressSettings? egress = null, bool strictSources = true)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -199,7 +199,7 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
             }
 
             // U7: the system's own files are written over the upload before anything is built.
-            var differed = SystemFiles.Apply(Path.Combine(folder, "src"));
+            var differed = SystemFiles.Apply(Path.Combine(folder, "src"), strictSources);
             var result = await engine.BuildAsync(build, Path.Combine(folder, "src"), cancellationToken).ConfigureAwait(false);
             return new TaskOutcome("Succeeded", Result: Serialize(result with { DifferedFiles = differed }));
         }
