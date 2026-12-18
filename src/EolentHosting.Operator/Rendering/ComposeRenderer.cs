@@ -51,6 +51,11 @@ public static class ComposeRenderer
         Check(instructions.MemoryMegabytes is >= MinMemory and <= MaxMemory, "/memoryMegabytes");
         Check(instructions.Settings is not null, "/settings");
         Check(instructions.Secrets is not null, "/secrets");
+        Check(instructions.Egress is "open" or "closed", "/egress");
+        var closed = instructions.Egress == "closed";
+
+        // A closed application is never started on a server that cannot close it: it would run with a route out.
+        Check(!closed || (server.ClosedNetwork is not null && server.EgressProxy is not null), "/egress");
 
         var values = Values(instructions);
         var host = HostEnvironment(application, server, instructions, values);
@@ -60,6 +65,16 @@ public static class ComposeRenderer
         foreach (var variable in host.Concat(web))
         {
             Check(environment.TryAdd(variable.Key, variable.Value), "/settings/" + variable.Key);
+        }
+
+        if (closed)
+        {
+            // The one way out is the proxy; a program that ignores these has nowhere to go (the network has no route). Compose names the variables, the stack's environment gives the values (F5).
+            foreach (var variable in ProxyVariables(application, server))
+            {
+                Check(host.TryAdd(variable.Key, variable.Value) && (instructions.WebImageDigest is null || web.TryAdd(variable.Key, variable.Value)), "/settings/" + variable.Key);
+                _ = environment.TryAdd(variable.Key, variable.Value);
+            }
         }
 
         var memory = instructions.MemoryMegabytes;
@@ -84,8 +99,25 @@ public static class ComposeRenderer
                     "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"));
         }
 
-        var model = new ComposeModel("eolent-" + application, application, server.SharedNetwork ?? "eolent-" + application, server.SharedNetwork is not null, Names.KeysVolume(application), services);
+        var network = closed ? server.ClosedNetwork! : server.SharedNetwork ?? "eolent-" + application;
+        var model = new ComposeModel("eolent-" + application, application, network, closed || server.SharedNetwork is not null, Names.KeysVolume(application), services);
         return new RenderedDeployment(ComposeWriter.Write(model), environment);
+    }
+
+    // The variables of a closed application, not secret. What it may call without the proxy: itself and the shared PostgreSQL.
+    private static SortedDictionary<string, string> ProxyVariables(string application, ServerProfile server)
+    {
+        var proxy = "http://" + server.EgressProxy;
+        var skip = $"localhost,127.0.0.1,{server.DatabaseHost},{application}-host,{application}-web";
+        return new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["HTTPS_PROXY"] = proxy,
+            ["HTTP_PROXY"] = proxy,
+            ["NO_PROXY"] = skip,
+            ["https_proxy"] = proxy,
+            ["http_proxy"] = proxy,
+            ["no_proxy"] = skip,
+        };
     }
 
     private static string Image(ServerProfile server, string application, string part, string digest) => $"{server.ImageRepositoryPrefix}/{application}-{part}@{digest}";

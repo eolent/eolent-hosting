@@ -36,7 +36,17 @@ public static class FailureCodes
 
     /// <summary>The table of a routing task holds something the proxy's file may not hold.</summary>
     public const string ProxyRefused = "Operator.Proxy.Refused";
+
+    /// <summary>The operator does not know where the egress proxy reads its list.</summary>
+    public const string EgressNotConfigured = "Operator.Egress.NotConfigured";
+
+    /// <summary>The list of an egress task holds a name the filter may not hold.</summary>
+    public const string EgressRefused = "Operator.Egress.Refused";
 }
+
+/// <summary>What the operator needs for the egress block: where the egress proxy reads its list.</summary>
+/// <param name="Proxy">The egress proxy's list.</param>
+public sealed record EgressSettings(IEgressProxy Proxy);
 
 /// <summary>What the operator needs for the addresses (B9): the proxy, the look at a domain, and the settings of the file it writes.</summary>
 /// <param name="Proxy">The proxy's admin API.</param>
@@ -50,7 +60,7 @@ public sealed record AddressSettings(IProxy Proxy, IDomainChecker Domains, Conso
 /// Does one task (PRD, T9, T13, T14): checks and unpacks the source, renders the deployment, asks the engine, and turns everything that goes wrong into a failure with a code and a log without secrets. It throws nothing
 /// except when the process is stopped.
 /// </summary>
-public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes, AddressSettings? addresses = null)
+public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProfile profile, string workFolder, long unpackedBytes = SourceFolder.DefaultUnpackedBytes, AddressSettings? addresses = null, EgressSettings? egress = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -113,6 +123,26 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                     return addresses is null
                         ? new TaskOutcome("Failed", FailureCodes.ProxyNotConfigured, "The operator has no way to look at domains.")
                         : new TaskOutcome("Succeeded", Result: Serialize(await addresses.Domains.CheckAsync(check, cancellationToken).ConfigureAwait(false)));
+                case TaskKinds.Egress:
+                    var list = InstructionReader.Read<EgressInstructions>(instructions);
+                    if (egress is null)
+                    {
+                        return new TaskOutcome("Failed", FailureCodes.EgressNotConfigured, "The operator does not know where the egress proxy reads its list.");
+                    }
+
+                    string filter;
+                    try
+                    {
+                        filter = EgressFilterWriter.Write(list.Hosts);
+                    }
+                    catch (ArgumentException refusal)
+                    {
+                        // The writer's messages name a kind of thing, never a value.
+                        return new TaskOutcome("Failed", FailureCodes.EgressRefused, refusal.Message);
+                    }
+
+                    await egress.Proxy.ApplyAsync(filter, cancellationToken).ConfigureAwait(false);
+                    return new TaskOutcome("Succeeded");
                 default:
                     return new TaskOutcome("Failed", FailureCodes.TaskUnsupported);
             }
