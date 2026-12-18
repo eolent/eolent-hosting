@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 
 namespace EolentHosting.Operator.Source;
 
@@ -19,8 +20,9 @@ public static class SystemFiles
     /// <summary>Writes the system's files into the unpacked source.</summary>
     /// <param name="source">The folder of the unpacked upload.</param>
     /// <returns>The paths, in the upload's own form, of the files it had and the system did not use or changed; sorted.</returns>
+    /// <param name="strictSources">Only the one registry of each kind (the dev hosting): a lock file of the web project that names a package from anywhere but <c>registry.npmjs.org</c> (or a file of the upload) is refused. The paid hosting lifts it.</param>
     /// <exception cref="SourceRefusedException">There is not exactly one host project (<c>*.Host.csproj</c> in <c>src</c> or in a folder below it, at most two levels down: <c>src/X.Host</c> or <c>src/X/X.Host</c>).</exception>
-    public static IReadOnlyList<string> Apply(string source)
+    public static IReadOnlyList<string> Apply(string source, bool strictSources = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(source);
         var root = Path.GetFullPath(source);
@@ -54,6 +56,11 @@ public static class SystemFiles
             }
         }
 
+        if (strictSources && hasWeb)
+        {
+            CheckNpmSources(Path.Combine(root, "web", "package-lock.json"));
+        }
+
         var deploy = Path.Combine(root, "deploy");
         if (Directory.Exists(deploy))
         {
@@ -75,6 +82,40 @@ public static class SystemFiles
 
         return [.. differed];
     }
+
+    // npm installs what the lock file says, from the address it says (npm ci refuses a lock that disagrees with package.json), so the lock file is the one place to look: every "resolved" must be the registry or a file of the upload.
+    private static void CheckNpmSources(string lockFile)
+    {
+        if (!File.Exists(lockFile))
+        {
+            return;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(lockFile), new JsonDocumentOptions { MaxDepth = 256 });
+            if (HasForeignSource(document.RootElement))
+            {
+                throw new SourceRefusedException("NpmPackageFromOtherSource", "web/package-lock.json");
+            }
+        }
+        catch (JsonException)
+        {
+            throw new SourceRefusedException("NpmLockUnreadable", "web/package-lock.json");
+        }
+    }
+
+    private static bool HasForeignSource(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().Any(static p => p.Name == "resolved" && p.Value.ValueKind == JsonValueKind.String
+            ? !IsAllowedSource(p.Value.GetString()!)
+            : HasForeignSource(p.Value)),
+        JsonValueKind.Array => element.EnumerateArray().Any(HasForeignSource),
+        _ => false,
+    };
+
+    private static bool IsAllowedSource(string resolved)
+        => resolved.StartsWith("https://registry.npmjs.org/", StringComparison.Ordinal) || resolved.StartsWith("file:", StringComparison.Ordinal);
 
     // The one project that ends in .Host.csproj below src: its folder and its assembly name.
     private static (string Directory, string Name) FindHost(string root)

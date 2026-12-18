@@ -109,7 +109,7 @@ public static class Program
         // The egress block: where the egress proxy reads its list of hosts. Without it an egress task fails with Operator.Egress.NotConfigured, and a closed application is refused by the renderer (OPERATOR_CLOSED_NETWORK, OPERATOR_EGRESS_PROXY).
         EgressSettings? egress = Environment.GetEnvironmentVariable("OPERATOR_EGRESS_FILTER") is { Length: > 0 } filter ? new EgressSettings(new FileEgressProxy(filter)) : null;
         using var disposeProxyAdmin = proxyAdmin;
-        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder, addresses: addresses, egress: egress), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
+        var loop = new OperatorLoop(client, new TaskRunner(client, engine, profile, settings.WorkFolder, addresses: addresses, egress: egress, strictSources: Environment.GetEnvironmentVariable("OPERATOR_BUILD_SOURCES") != "open"), engine, new ServerMemory(), settings, TimeProvider.System, static line => Console.Error.WriteLine(line), databases);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
