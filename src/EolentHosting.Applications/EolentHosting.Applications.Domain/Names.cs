@@ -59,7 +59,7 @@ public static class ValueNames
     // What the renderer writes itself (C4): the connection, the key ring, the proxy, the runtime's own variables, and the long names behind the short ones above.
     private static readonly string[] Reserved =
     [
-        DatabasePassword, TokenSigningKey, "APP_CONNECTION", "APP_VERSION", "SITE_ADDRESS", "HTTP_PORT", "HTTPS_PORT", "PGGSSENCMODE", "PATH", "HOME",
+        DatabasePassword, TokenSigningKey, "APP_CONNECTION", "APP_VERSION", "SITE_ADDRESS", "HOST_UPSTREAM", "HTTP_PORT", "HTTPS_PORT", "PGGSSENCMODE", "PATH", "HOME",
         "Tokens__SigningKey", "Authentication__Authority", "Authentication__Audience",
     ];
 

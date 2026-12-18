@@ -151,3 +151,8 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Why:** own names are not part of the dev offer; only the address under the root domain is.
 - **Gaps carried on:** domains that exist when the switch is turned off stay and are served until they are removed; the screen (B11) should hide the option when the setting is off.
 
+## Entry 18: each application's web container names its own host
+
+- **Found on the trial server (2026-12-18):** on a network that applications share, a service name is every application's: the Console's web container asked for `host` and was answered by the test application's host (404 on the API). Any two applications on the shared network would have had the same problem.
+- **Fix:** the web container gets `HOST_UPSTREAM=<application>-host:8080` (reserved name), and the web Caddyfile uses `{$HOST_UPSTREAM:host:8080}`; the default keeps a lone stack as it was. The Console's own web Caddyfile (`web/Caddyfile`) has the same line, and the Console's deployment sets `HOST_UPSTREAM` to its host's container name.
+- **Gap carried on:** the host's own address for the database is `apps` (one shared PostgreSQL), which is unique; a second shared service with a bare name would need the same care. The per-application network (F7) removes the whole class.
