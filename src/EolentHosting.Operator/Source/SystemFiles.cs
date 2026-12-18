@@ -128,7 +128,7 @@ public static class SystemFiles
         if (version.StartsWith("npm:", StringComparison.Ordinal))
         {
             var spec = version[4..];
-            var at = spec.LastIndexOf('@');
+            var at = spec.IndexOf('@', spec.StartsWith('@') ? 1 : 0);
             version = at > 0 ? spec[(at + 1)..] : string.Empty;
         }
 

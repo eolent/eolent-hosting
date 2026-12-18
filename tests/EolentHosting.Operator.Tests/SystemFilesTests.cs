@@ -138,7 +138,9 @@ public sealed class SystemFilesTests : IDisposable
         _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
         Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"npm:@scope/p@git+ssh://git@example.net/p.git\"}}}");
         _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
-        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"1.2.3-beta.1+build.5\"},\"b\":{\"version\":\"npm:left-pad@1.3.0\"}}}");
+        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"npm:p@git+ssh://git@example.net/p.git\"},\"b\":{\"version\":\"npm:p@https://user@example.net/p.tgz\"}}}");
+        _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
+        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"1.2.3-beta.1+build.5\"},\"b\":{\"version\":\"npm:left-pad@1.3.0\"},\"c\":{\"version\":\"npm:@scope/p@1.0.0\"}}}");
         _ = SystemFiles.Apply(_root);
     }
 
