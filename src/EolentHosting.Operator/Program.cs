@@ -73,7 +73,7 @@ public static class Program
             {
                 Server = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_SERVER") ?? "local",
                 Builder = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_BUILDER") ?? "uploads",
-                BuildArguments = (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                BuildArguments = [.. (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries), .. BuildProxySettings()],
             }, databases is PostgreSqlDatabases ? databases : null, readiness);
         }
 
@@ -119,5 +119,23 @@ public static class Program
         using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, _ => stop.Cancel());
         await loop.RunAsync(stop.Token).ConfigureAwait(false);
         return 0;
+    }
+
+    // The build listener of the egress proxy (E5): builds go through it, on a list of hosts of their own. Without it a build gets only OPERATOR_BUILD_ARGUMENTS (a server whose builder has no closed network).
+    private static IReadOnlyList<string> BuildProxySettings()
+    {
+        if (Environment.GetEnvironmentVariable("OPERATOR_BUILD_PROXY") is not { Length: > 0 } proxy)
+        {
+            return [];
+        }
+
+        try
+        {
+            return BuildProxyArguments.For(proxy);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException("OPERATOR_BUILD_PROXY is not host:port (a lower-case name or an IPv4 address, and a port from 1 to 65535).");
+        }
     }
 }
