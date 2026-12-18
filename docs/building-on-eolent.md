@@ -156,3 +156,10 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Found on the trial server (2026-12-18):** on a network that applications share, a service name is every application's: the Console's web container asked for `host` and was answered by the test application's host (404 on the API). Any two applications on the shared network would have had the same problem.
 - **Fix:** the web container gets `HOST_UPSTREAM=<application>-host:8080` (reserved name), and the web Caddyfile uses `{$HOST_UPSTREAM:host:8080}`; the default keeps a lone stack as it was. The Console's own web Caddyfile (`web/Caddyfile`) has the same line, and the Console's deployment sets `HOST_UPSTREAM` to its host's container name.
 - **Gap carried on:** the host's own address for the database is `apps` (one shared PostgreSQL), which is unique; a second shared service with a bare name would need the same care. The per-application network (F7) removes the whole class.
+
+## Entry 19: step B8a, slice 1: the command line's configuration
+
+- **What:** `GET /api/v1/cli/configuration` (no token; not in the API description) answers the authority, audience, client id and scopes for `eolent login`, from the configuration (`Authentication:Authority`, `Authentication:Audience`, `Applications:Cli:ClientId`, `Applications:Cli:Scope`), and 404 until the client id is set. The deployment kit passes `CLI_CLIENT_ID` and `CLI_SCOPE`.
+- **Why configuration, not a setting:** a setting belongs to a tenant and nobody is signed in at this call.
+- **Gap carried on:** the test host resolves tenants and needs a tenant header; on the trial server (a single deployment) the call has to be tried with no header at all before `login` relies on it.
+

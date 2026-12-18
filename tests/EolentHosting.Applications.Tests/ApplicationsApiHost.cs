@@ -177,6 +177,19 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
         return client;
     }
 
+    /// <summary>Sets a configuration value of the running host (read when a request needs it).</summary>
+    public void Configure(string key, string? value) => _app.Configuration[key] = value;
+
+    /// <summary>A client with no token at all, for the tenant alpha.</summary>
+    public HttpClient Anonymous()
+    {
+        var client = _network ? new HttpClient { BaseAddress = new Uri(_app.Urls.Single()) } : _app.GetTestClient();
+
+        // This test host resolves tenants (the real host is a single deployment and ignores the header).
+        client.DefaultRequestHeaders.Add("X-Eolent-Tenant", TenantA.ToString());
+        return client;
+    }
+
     /// <summary>A client for the internal API.</summary>
     public HttpClient Operator(string? credential = OperatorCredential)
     {

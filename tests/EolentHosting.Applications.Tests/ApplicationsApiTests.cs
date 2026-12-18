@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Eolent.Kernel.Settings;
+using EolentHosting.Applications.Api;
 using EolentHosting.Applications.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -348,6 +349,32 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Refused(HttpStatusCode.Conflict, ApplicationErrors.DomainUnderRoot, await PostAsync(path + "/domains", new { hostName = "other.apps.example.com" }));
         await SetRootDomainAsync("not a domain");
         Assert.Equal(JsonValueKind.Null, (await GetAsync(path)).GetProperty("address").ValueKind);
+    }
+
+    [Fact]
+    public async Task K1_the_command_line_reads_its_configuration_without_a_token_once_the_installation_has_set_its_client()
+    {
+        var anonymous = _host.Anonymous();
+        _host.Configure(CliConfigurationEndpoint.ClientIdKey, null);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(CliConfigurationEndpoint.Path)).StatusCode);
+
+        _host.Configure("Authentication:Authority", "https://login.example.test/tenant/v2.0");
+        _host.Configure("Authentication:Audience", "api-audience");
+        _host.Configure(CliConfigurationEndpoint.ClientIdKey, "the-cli-client");
+        var answer = await anonymous.GetAsync(CliConfigurationEndpoint.Path);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        var body = JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("https://login.example.test/tenant/v2.0", body.GetProperty("authority").GetString());
+        Assert.Equal("api-audience", body.GetProperty("audience").GetString());
+        Assert.Equal("the-cli-client", body.GetProperty("clientId").GetString());
+        Assert.Equal(CliConfigurationEndpoint.DefaultScope, body.GetProperty("scope").GetString());
+
+        _host.Configure(CliConfigurationEndpoint.ScopeKey, "api://x/access_as_user offline_access");
+        Assert.Equal("api://x/access_as_user offline_access", JsonDocument.Parse(await (await anonymous.GetAsync(CliConfigurationEndpoint.Path)).Content.ReadAsStringAsync()).RootElement.GetProperty("scope").GetString());
+
+        // Nothing else of the API opens without a token.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/applications")).StatusCode);
+        _host.Configure(CliConfigurationEndpoint.ClientIdKey, null);
     }
 
     [Fact]

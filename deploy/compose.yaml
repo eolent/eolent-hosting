@@ -54,6 +54,9 @@ services:
       Applications__UploadsPath: /uploads
       # What the operator proves itself with (docs/prd/applications.md, T7). Empty: its internal API does not exist.
       Applications__OperatorCredential: ${OPERATOR_CREDENTIAL:-}
+      # The public client of the command line at the identity provider (device flow enabled), and its scopes. Empty: `eolent login` is told that this installation does not allow the command line yet (docs/prd/applications.md, K1).
+      Applications__Cli__ClientId: ${CLI_CLIENT_ID:-}
+      Applications__Cli__Scope: ${CLI_SCOPE:-}
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:?set AUTHENTICATION_AUTHORITY in .env}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:?set AUTHENTICATION_AUDIENCE in .env}
       # The name of the claim that says the e-mail address is verified. Entra ID has no email_verified: its optional claim xms_edov (the owner of the address's domain is verified) is used instead.
