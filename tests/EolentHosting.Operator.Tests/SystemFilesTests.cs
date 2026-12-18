@@ -117,6 +117,29 @@ public sealed class SystemFilesTests : IDisposable
         Assert.DoesNotContain("example.net", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("file:../../etc/x.tgz")]
+    [InlineData("file:/etc/x.tgz")]
+    [InlineData("file:C:\\x.tgz")]
+    public void A_file_outside_the_upload_is_refused(string resolved)
+    {
+        WebUpload("{\"packages\":{\"a\":{\"resolved\":\"" + resolved.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}}}");
+        _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
+    }
+
+    [Fact]
+    public void The_shrinkwrap_file_is_checked_like_the_lock_file_and_a_version_that_is_a_url_is_refused()
+    {
+        WebUpload("{}");
+        Write("web/npm-shrinkwrap.json", "{\"packages\":{\"a\":{\"resolved\":\"https://evil.example.net/a.tgz\"}}}");
+        Assert.Contains("npm-shrinkwrap.json", Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root)).Message, StringComparison.Ordinal);
+        File.Delete(Path.Combine(_root, "web", "npm-shrinkwrap.json"));
+        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"git+ssh://git@example.net/a.git#abc\"},\"b\":{\"version\":\"github:user/b#abc\"}}}");
+        _ = Assert.Throws<SourceRefusedException>(() => SystemFiles.Apply(_root));
+        Write("web/package-lock.json", "{\"lockfileVersion\":1,\"dependencies\":{\"a\":{\"version\":\"1.2.3-beta.1+build.5\"},\"b\":{\"version\":\"npm:left-pad@1.3.0\"}}}");
+        _ = SystemFiles.Apply(_root);
+    }
+
     [Fact]
     public void An_unreadable_lock_file_is_refused_and_the_paid_hosting_may_lift_the_rule()
     {

@@ -58,7 +58,9 @@ public static class SystemFiles
 
         if (strictSources && hasWeb)
         {
-            CheckNpmSources(Path.Combine(root, "web", "package-lock.json"));
+            // npm ci prefers a shrinkwrap file to the lock file, so both are read.
+            CheckNpmSources(Path.Combine(root, "web", "package-lock.json"), "web/package-lock.json");
+            CheckNpmSources(Path.Combine(root, "web", "npm-shrinkwrap.json"), "web/npm-shrinkwrap.json");
         }
 
         var deploy = Path.Combine(root, "deploy");
@@ -84,7 +86,7 @@ public static class SystemFiles
     }
 
     // npm installs what the lock file says, from the address it says (npm ci refuses a lock that disagrees with package.json), so the lock file is the one place to look: every "resolved" must be the registry or a file of the upload.
-    private static void CheckNpmSources(string lockFile)
+    private static void CheckNpmSources(string lockFile, string shown)
     {
         if (!File.Exists(lockFile))
         {
@@ -96,26 +98,31 @@ public static class SystemFiles
             using var document = JsonDocument.Parse(File.ReadAllBytes(lockFile), new JsonDocumentOptions { MaxDepth = 256 });
             if (HasForeignSource(document.RootElement))
             {
-                throw new SourceRefusedException("NpmPackageFromOtherSource", "web/package-lock.json");
+                throw new SourceRefusedException("NpmPackageFromOtherSource", shown);
             }
         }
         catch (JsonException)
         {
-            throw new SourceRefusedException("NpmLockUnreadable", "web/package-lock.json");
+            throw new SourceRefusedException("NpmLockUnreadable", shown);
         }
     }
 
+    // "resolved" says where a package came from; in lock file version 1 a git or URL dependency may be written in "version" alone, so a version that is not a plain one (or an npm: alias) is refused too.
     private static bool HasForeignSource(JsonElement element) => element.ValueKind switch
     {
-        JsonValueKind.Object => element.EnumerateObject().Any(static p => p.Name == "resolved" && p.Value.ValueKind == JsonValueKind.String
-            ? !IsAllowedSource(p.Value.GetString()!)
+        JsonValueKind.Object => element.EnumerateObject().Any(static p => p.Value.ValueKind == JsonValueKind.String
+            ? (p.Name == "resolved" && !IsAllowedSource(p.Value.GetString()!)) || (p.Name == "version" && !IsPlainVersion(p.Value.GetString()!))
             : HasForeignSource(p.Value)),
         JsonValueKind.Array => element.EnumerateArray().Any(HasForeignSource),
         _ => false,
     };
 
+    // The registry, or a file inside the upload: a relative path that stays below the web folder.
     private static bool IsAllowedSource(string resolved)
-        => resolved.StartsWith("https://registry.npmjs.org/", StringComparison.Ordinal) || resolved.StartsWith("file:", StringComparison.Ordinal);
+        => resolved.StartsWith("https://registry.npmjs.org/", StringComparison.Ordinal)
+            || (resolved.StartsWith("file:", StringComparison.Ordinal) && resolved[5..] is { Length: > 0 } path && !Path.IsPathRooted(path) && !path.StartsWith('/') && !path.Contains("..", StringComparison.Ordinal) && !path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal));
+
+    private static bool IsPlainVersion(string version) => version.StartsWith("npm:", StringComparison.Ordinal) || !(version.Contains('/', StringComparison.Ordinal) || version.Contains(':', StringComparison.Ordinal));
 
     // The one project that ends in .Host.csproj below src: its folder and its assembly name.
     private static (string Directory, string Name) FindHost(string root)
