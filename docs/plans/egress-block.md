@@ -16,6 +16,10 @@ Out of scope here (separate items): inbound webhooks and application e-mail of t
 4. **The Console decides, the operator does** (as in B9): a new task kind `egress.apply` carries the list; the operator validates every name, writes the proxy's filter file and tells the proxy to read it. It is requested when the list changes and after a deployment of a closed application. Older operators fail the kind with `Operator.Task.Unsupported`, as for B9.
 5. **A canary proves it daily.** The operator runs a throw-away container on the closed network that must fail to reach a public address by IP and by name, and must be refused by the proxy for a name that is not on the list; it writes `eolent_egress_canary_ok` and its time into the textfile directory of the monitoring agent. The alert in the infra repository (critical, production) fires when the value is not 1 or is old.
 
+## Until it is built
+
+Open sign-up on the development hosting is **not switched on until E3 has passed on the real server**. While the slices are built, only people we named use the server, as today, and the installation's default for a new application is set to `closed` as soon as E1 and E2 are released, so that nothing created later depends on remembering it. Between now and E3 an application of a named person can still call any address; that is accepted for named people and is the reason the sign-up waits.
+
 ## Slices (each its own pull request)
 
 | | What | Done when |
