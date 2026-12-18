@@ -192,6 +192,9 @@ public sealed class EgressTests
     [InlineData("Bad Name", null)]
     [InlineData(null, "no-port")]
     [InlineData(null, "name:port")]
+    [InlineData(null, "egress-proxy:0")]
+    [InlineData(null, "egress-proxy:65536")]
+    [InlineData(null, "egress-proxy:99999")]
     public void The_profile_refuses_a_network_or_proxy_address_that_is_not_one(string? network, string? proxy)
         => Assert.Throws<ArgumentException>(() => new ServerProfile(closedNetwork: network, egressProxy: proxy));
 }

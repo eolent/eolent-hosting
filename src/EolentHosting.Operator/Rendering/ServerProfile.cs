@@ -40,9 +40,9 @@ public sealed partial class ServerProfile
             throw new ArgumentException("The name of the closed network is not a name the renderer may write.", nameof(closedNetwork));
         }
 
-        if (egressProxy is not null && !EgressProxyPattern().IsMatch(egressProxy))
+        if (egressProxy is not null && !(EgressProxyPattern().IsMatch(egressProxy) && int.Parse(egressProxy[(egressProxy.LastIndexOf(':') + 1)..], System.Globalization.CultureInfo.InvariantCulture) is >= 1 and <= 65535))
         {
-            throw new ArgumentException("The address of the egress proxy is not name:port.", nameof(egressProxy));
+            throw new ArgumentException("The address of the egress proxy is not name:port with a port from 1 to 65535.", nameof(egressProxy));
         }
 
         ClosedNetwork = closedNetwork;
