@@ -99,6 +99,22 @@ public sealed class UploadsApiTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task U2_the_answer_to_an_unsupported_version_or_kind_says_which_values_it_is_about()
+    {
+        var (status, body) = await UploadAsync(Archives.With(("eolent.json", Archives.Manifest(version: "0.1.0"))));
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        var detail = body.GetProperty("detail").GetString()!;
+        Assert.Contains("\"0.1.0\"", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("{", detail, StringComparison.Ordinal);
+
+        (status, body) = await UploadAsync(Archives.With(("eolent.json", Archives.Manifest(stack: "kotlin"))));
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        detail = body.GetProperty("detail").GetString()!;
+        Assert.Contains("\"kotlin\"", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("{", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task U1_an_archive_above_the_web_servers_usual_limit_is_accepted()
     {
         var archive = Archives.With(("noise.bin", Convert.ToHexString(RandomNumberGenerator.GetBytes(35_000_000))));
