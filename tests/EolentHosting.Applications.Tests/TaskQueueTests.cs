@@ -179,6 +179,9 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         _ = await SetSettingAsync("Applications.Egress.Default", "clsoed");
         Assert.Equal("closed", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "three", slug = "three" })).Body, "egress"));
 
+        _ = await SetSettingAsync("Applications.Egress.Default", string.Empty);
+        Assert.Equal("closed", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "five", slug = "five" })).Body, "egress"));
+
         // A request cannot choose it.
         _ = await SetSettingAsync("Applications.Egress.Default", "open");
         Assert.Equal("open", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "four", slug = "four", egress = "closed" })).Body, "egress"));

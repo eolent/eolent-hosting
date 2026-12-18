@@ -87,7 +87,9 @@ public sealed class InstallationSettings(ISettings settings)
     public async Task<string> EgressDefaultAsync(CancellationToken cancellationToken)
     {
         var value = (await settings.GetAsync<string>(EgressDefault, cancellationToken: cancellationToken).ConfigureAwait(false))?.Trim().ToLowerInvariant();
-        return string.IsNullOrEmpty(value) ? EgressModes.Open : EgressModes.All.Contains(value) ? value : EgressModes.Closed;
+
+        // Not set is the manifest's default, open. Anything stored that is not a mode, an empty text too, closes.
+        return value is not null && EgressModes.All.Contains(value) ? value : EgressModes.Closed;
     }
 
     /// <summary>The allowed hosts as stored: the valid ones, and the entries that were not valid and are not passed on.</summary>
