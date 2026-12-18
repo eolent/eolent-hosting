@@ -52,6 +52,8 @@ public static class Program
         http.DefaultRequestHeaders.Add(ConsoleClient.CredentialHeader, credential);
         var client = new ConsoleClient(http);
 
+        // Read on every start, with or without an engine, so that a malformed OPERATOR_BUILD_PROXY always stops the operator here.
+        var buildProxyArguments = BuildProxySettings();
         // The administrator connection of the shared PostgreSQL comes from the variable that OPERATOR_DATABASE_ADMIN_VARIABLE names; without it the databases are neither measured nor switched, and the engine refuses every deployment (Operator.Engine.NotConfigured) instead of running one whose migration it could not see.
         var adminVariable = Environment.GetEnvironmentVariable("OPERATOR_DATABASE_ADMIN_VARIABLE");
         IDatabases databases = adminVariable is { Length: > 0 } && Environment.GetEnvironmentVariable(adminVariable) is { Length: > 0 } admin ? new PostgreSqlDatabases(admin) : new NoDatabases();
@@ -73,7 +75,7 @@ public static class Program
             {
                 Server = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_SERVER") ?? "local",
                 Builder = Environment.GetEnvironmentVariable("OPERATOR_KOMODO_BUILDER") ?? "uploads",
-                BuildArguments = (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                BuildArguments = [.. (Environment.GetEnvironmentVariable("OPERATOR_BUILD_ARGUMENTS") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries), .. buildProxyArguments],
             }, databases is PostgreSqlDatabases ? databases : null, readiness);
         }
 
@@ -119,5 +121,23 @@ public static class Program
         using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, _ => stop.Cancel());
         await loop.RunAsync(stop.Token).ConfigureAwait(false);
         return 0;
+    }
+
+    // The build listener of the egress proxy (E5): builds go through it, on a list of hosts of their own. Without it a build gets only OPERATOR_BUILD_ARGUMENTS (a server whose builder has no closed network).
+    private static IReadOnlyList<string> BuildProxySettings()
+    {
+        if (Environment.GetEnvironmentVariable("OPERATOR_BUILD_PROXY") is not { Length: > 0 } proxy)
+        {
+            return [];
+        }
+
+        try
+        {
+            return BuildProxyArguments.For(proxy);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException("OPERATOR_BUILD_PROXY is not host:port (a lower-case name or an IPv4 address, and a port from 1 to 65535).");
+        }
     }
 }
