@@ -45,6 +45,17 @@
       "name": "memoryMegabytes",
       "type": "int",
       "required": false
+    },
+    {
+      "name": "egress",
+      "type": "string",
+      "required": false,
+      "length": 100,
+      "values": [
+        "open",
+        "closed"
+      ],
+      "default": "open"
     }
   ],
   "create": true,

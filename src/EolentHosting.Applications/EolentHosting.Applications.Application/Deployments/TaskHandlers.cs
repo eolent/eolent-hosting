@@ -109,7 +109,7 @@ public sealed class BuildHandler(IHostedApplicationStore applications, IDeployme
 }
 
 /// <summary>The deployment itself, after the build (D3 to D6, D9).</summary>
-public sealed class DeployHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOperatorTaskStore tasks, IApplicationPartsStore parts, SecretText secrets, IOutbox outbox, TimeProvider time, RoutingRequests routing) : IOperatorTaskHandler
+public sealed class DeployHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOperatorTaskStore tasks, IApplicationPartsStore parts, SecretText secrets, IOutbox outbox, TimeProvider time, RoutingRequests routing, EgressRequests egress) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => TaskKinds.Deploy;
@@ -160,7 +160,8 @@ public sealed class DeployHandler(IHostedApplicationStore applications, IDeploym
             application.SignInMode,
             application.MemoryMegabytes,
             settings.ToDictionary(static s => s.Name, static s => s.Value, StringComparer.Ordinal),
-            values);
+            values,
+            application.Egress);
     }
 
     /// <inheritdoc />
@@ -225,6 +226,12 @@ public sealed class DeployHandler(IHostedApplicationStore applications, IDeploym
 
         // It runs now (and the first deployment makes its address): the proxy is told.
         await routing.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
+
+        // A closed application's sign-in host is on the list from now on (G3).
+        if (application.Egress == EgressModes.Closed)
+        {
+            await egress.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static int? Interruption(DeployResult result)

@@ -8,7 +8,9 @@ using EolentHosting.Applications.Application.Deployments;
 using EolentHosting.Applications.Application.Tasks;
 using EolentHosting.Applications.Application.Uploads;
 using EolentHosting.Applications.Contracts;
+using EolentHosting.Applications.Domain;
 using EolentHosting.Applications.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -49,6 +51,12 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<DeploymentService>();
         services.TryAddScoped<RetentionService>();
         services.TryAddScoped<RoutingRequests>();
+        services.TryAddScoped<EgressRequests>();
+        services.TryAddScoped(static provider => new EgressList(
+            provider.GetRequiredService<IHostedApplicationStore>(),
+            provider.GetRequiredService<IApplicationPartsStore>(),
+            provider.GetRequiredService<InstallationSettings>(),
+            EgressHosts.HostOf(provider.GetRequiredService<IConfiguration>()["Authentication:Authority"])));
         services.TryAddScoped<DomainChecks>();
         services.TryAddEnumerable([
             ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
@@ -59,6 +67,7 @@ public sealed class ApplicationsModule : EolentModule
             ServiceDescriptor.Scoped<IOperatorTaskHandler, RemovalHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, RoutingHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, DomainCheckHandler>(),
+            ServiceDescriptor.Scoped<IOperatorTaskHandler, EgressHandler>(),
         ]);
         services.TryAddSingleton<WatchStart>();
         services.TryAddSingleton<IOperatorDispatcher, OperatorDispatcher>();

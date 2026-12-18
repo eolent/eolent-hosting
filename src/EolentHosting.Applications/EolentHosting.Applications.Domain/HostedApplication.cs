@@ -53,6 +53,9 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     /// <summary>The size limit of its database (A8), in MB. Above it the database is read-only.</summary>
     public int DatabaseMegabytes { get; set; } = DefaultDatabaseMegabytes;
 
+    /// <summary>Whether its containers may reach the internet: one of <see cref="EgressModes"/>. Set from its plan; a change takes effect with the next deployment.</summary>
+    public string Egress { get; private set; } = EgressModes.Open;
+
     /// <summary>What people want, one of <see cref="WantedStates"/> (A3).</summary>
     public string WantedState { get; private set; } = WantedStates.Stopped;
 
@@ -110,6 +113,20 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
 
         TenancyMode = tenancyMode;
         SignInMode = signInMode;
+    }
+
+    /// <summary>Sets the egress mode. The caller has checked the value. A change waits for the next deployment, as a changed setting does.</summary>
+    /// <returns>Whether the mode changed.</returns>
+    public bool SetEgress(string mode, DateTimeOffset now)
+    {
+        if (mode == Egress)
+        {
+            return false;
+        }
+
+        Egress = mode;
+        MarkSettingsChanged(now);
+        return true;
     }
 
     /// <summary>What the operator reported (T10, T12). A report that is not newer than the last one changes nothing.</summary>
@@ -189,6 +206,19 @@ public static class SignInModes
 
     /// <summary>All of them.</summary>
     public static readonly string[] All = [Oidc, Own];
+}
+
+/// <summary>Whether an application may reach the internet (egress block plan).</summary>
+public static class EgressModes
+{
+    /// <summary>No restriction.</summary>
+    public const string Open = "open";
+
+    /// <summary>No route out except through the proxy with the list of allowed hosts.</summary>
+    public const string Closed = "closed";
+
+    /// <summary>All of them.</summary>
+    public static readonly string[] All = [Open, Closed];
 }
 
 /// <summary>What people want of an application (A3).</summary>

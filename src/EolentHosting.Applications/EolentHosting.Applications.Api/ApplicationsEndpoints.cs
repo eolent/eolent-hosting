@@ -23,6 +23,7 @@ public static class ApplicationsEndpoints
         endpoints.MapDeploymentOperations();
         endpoints.MapOperatorApi();
         endpoints.MapCliConfiguration();
+        endpoints.MapEgressOperations();
         return endpoints;
     }
 }

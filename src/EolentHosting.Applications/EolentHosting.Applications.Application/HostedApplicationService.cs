@@ -62,6 +62,9 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
             UpdatedAt = now,
         };
         entity.SetModes(request.TenancyMode ?? TenancyModes.OneOrganisation, request.SignInMode ?? SignInModes.Oidc);
+
+        // Never from the request: whether an application may reach the internet is set from its plan, by people who may (SetEgressAsync).
+        entity.SetEgress(await _settings.EgressDefaultAsync(cancellationToken).ConfigureAwait(false), now);
         _store.Add(entity);
         _generated.Align(entity, [], now);
         _outbox.Publish(CreatedEvent, new ApplicationCreated(entity.Id, entity.Slug), entity.Id.ToString());
@@ -114,6 +117,22 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
         entity.DatabaseMegabytes = change.DatabaseMegabytes ?? entity.DatabaseMegabytes;
         entity.UpdatedAt = now;
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Sets whether the application may reach the internet. It takes effect with the next deployment, which also asks the operator for the list of allowed hosts when the application is closed.</summary>
+    public async Task SetEgressAsync(HostedApplication entity, string mode, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ThrowIfRemoved(entity);
+        if (!EgressModes.All.Contains(mode))
+        {
+            throw new EolentValidationException([ValidationItem.Invalid("/mode")]);
+        }
+
+        if (entity.SetEgress(mode, _time.GetUtcNow()))
+        {
+            await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>How many applications the tenant has.</summary>

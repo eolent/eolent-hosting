@@ -24,6 +24,11 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
     private const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string Migration = "20261215101720_Initial";
     private static readonly string[] Differed = ["Dockerfile", "deploy/"];
+    private static readonly string[] OneBad = ["ok.example.com", "*.example.com"];
+    private static readonly string[] TwoGood = ["B.example.com", "a.example.com"];
+    private static readonly string[] AllThree = ["a.example.com", "b.example.com", "idp.example.com"];
+
+    private static string[] Strings(JsonElement array) => [.. array.EnumerateArray().Select(static h => h.GetString()!)];
 
     private ApplicationsApiHost _host = null!;
     private HttpClient _admin = null!;
@@ -128,6 +133,149 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         var routing = await NextAsync(TaskKinds.Routing);
         Assert.Equal(JsonValueKind.Array, routing.GetProperty("instructions").GetProperty("routes").ValueKind);
         await DoneAsync(routing);
+        await NothingElseAsync();
+    }
+
+    private Task<int> SetSettingAsync(string name, string value) => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+    {
+        await services.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync(name, Eolent.Kernel.Settings.SettingLevel.Tenant, value, new Eolent.Kernel.Settings.SettingContext(ApplicationsApiHost.TenantA, null));
+        return 0;
+    });
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> SetEgressModeAsync(string path, string mode, HttpClient? client = null)
+    {
+        var version = Text(await GetAsync(path), "version");
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(path + "/egress", UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { mode }) };
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+        using var response = await (client ?? _admin).SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
+    }
+
+    private async Task<JsonElement> NextEgressAsync()
+    {
+        // Routing tasks that a deployment asks for are finished on the way.
+        while (await ClaimAsync() is { } task)
+        {
+            if (task.GetProperty("kind").GetString() == TaskKinds.Egress)
+            {
+                return task;
+            }
+
+            await DoneAsync(task);
+        }
+
+        Assert.Fail("No egress.apply task to claim");
+        return default;
+    }
+
+    [Fact]
+    public async Task Egress_a_new_application_is_open_unless_the_installation_says_closed_and_a_value_that_is_not_a_mode_closes_it()
+    {
+        var open = await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "one", slug = "one" });
+        Assert.Equal("open", Text(open.Body, "egress"));
+        _ = await SetSettingAsync("Applications.Egress.Default", "closed");
+        Assert.Equal("closed", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "two", slug = "two" })).Body, "egress"));
+        _ = await SetSettingAsync("Applications.Egress.Default", "clsoed");
+        Assert.Equal("closed", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "three", slug = "three" })).Body, "egress"));
+
+        _ = await SetSettingAsync("Applications.Egress.Default", string.Empty);
+        Assert.Equal("closed", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "five", slug = "five" })).Body, "egress"));
+
+        // A request cannot choose it.
+        _ = await SetSettingAsync("Applications.Egress.Default", "open");
+        Assert.Equal("open", Text((await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "four", slug = "four", egress = "closed" })).Body, "egress"));
+    }
+
+    [Fact]
+    public async Task Egress_the_mode_is_set_at_its_own_endpoint_by_somebody_who_may_and_not_by_a_patch()
+    {
+        var path = await ApplicationAsync("tickets");
+        var version = Text(await GetAsync(path), "version");
+        using (var patch = new HttpRequestMessage(HttpMethod.Patch, new Uri(path, UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { egress = "closed" }, "application/merge-patch+json") })
+        {
+            patch.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+            using var refused = await _admin.SendAsync(patch);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetEgressModeAsync(path, "maybe")).Status);
+        using var reader = _host.Client(ApplicationsApiHost.ReaderA, ApplicationsApiHost.TenantA);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetEgressModeAsync(path, "closed", reader)).Status);
+        Assert.Equal("open", Text(await GetAsync(path), "egress"));
+        var (status, body) = await SetEgressModeAsync(path, "closed");
+        Assert.True(status == HttpStatusCode.OK, body.ToString());
+        Assert.Equal("closed", Text(await GetAsync(path), "egress"));
+    }
+
+    [Fact]
+    public async Task Egress_a_deployment_carries_the_mode_and_a_closed_application_asks_for_the_list_with_its_sign_in_host()
+    {
+        _ = await SetSettingAsync("Applications.Egress.Default", "closed");
+        _host.Configure("Authentication:Authority", "https://idp.example.com");
+        var path = await ApplicationAsync("tickets");
+        _ = await DeployAsync(path);
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        var deploy = await NextAsync(TaskKinds.Deploy);
+        Assert.Equal("closed", Text(deploy.GetProperty("instructions"), "egress"));
+        await DoneAsync(deploy, Ran());
+        var egress = await NextEgressAsync();
+        Assert.Equal(["idp.example.com"], Strings(egress.GetProperty("instructions").GetProperty("hosts")));
+        await DoneAsync(egress);
+
+        // The installation's list is added to, and checked before anything is stored.
+        var refused = await SendAsync(_admin, HttpMethod.Put, "/api/v1/egress/allowed-hosts", new { hosts = OneBad });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.DoesNotContain((await GetAsync("/api/v1/egress")).GetProperty("hosts").EnumerateArray(), static h => h.GetProperty("forApplication").ValueKind == JsonValueKind.Null);
+        var stored = await SendAsync(_admin, HttpMethod.Put, "/api/v1/egress/allowed-hosts", new { hosts = TwoGood });
+        Assert.Equal(HttpStatusCode.OK, stored.Status);
+        Assert.Equal(AllThree, stored.Body.GetProperty("hosts").EnumerateArray().Select(static h => h.GetProperty("host").GetString()!).ToArray());
+        var again = await NextEgressAsync();
+        Assert.Equal(AllThree, Strings(again.GetProperty("instructions").GetProperty("hosts")));
+    }
+
+    [Fact]
+    public async Task Egress_an_authority_that_an_application_names_itself_is_not_put_on_the_list()
+    {
+        _ = await SetSettingAsync("Applications.Egress.Default", "closed");
+        _host.Configure("Authentication:Authority", "https://idp.example.com");
+        var path = await ApplicationAsync("tickets");
+
+        // Its own setting says another host than the installation's issuer.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(_admin, HttpMethod.Get, path + "/settings")).Status);
+        var settings = (await GetAsync(path + "/settings")).GetProperty("items").EnumerateArray().First(static s => s.GetProperty("name").GetString() == "AUTHENTICATION_AUTHORITY");
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, new Uri(path + "/settings/" + settings.GetProperty("id").GetString(), UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { value = "https://evil.example.net" }, "application/merge-patch+json") };
+        patch.Headers.TryAddWithoutValidation("If-Match", $"\"{settings.GetProperty("version").GetString()}\"");
+        using (var changed = await _admin.SendAsync(patch))
+        {
+            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+        }
+
+        _ = await DeployAsync(path);
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        await DoneAsync(await NextAsync(TaskKinds.Deploy), Ran());
+        var egress = await NextEgressAsync();
+        Assert.Empty(egress.GetProperty("instructions").GetProperty("hosts").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Egress_the_list_is_kept_when_no_closed_application_runs_and_no_task_is_asked_for()
+    {
+        var stored = await SendAsync(_admin, HttpMethod.Put, "/api/v1/egress/allowed-hosts", new { hosts = TwoGood });
+        Assert.Equal(HttpStatusCode.OK, stored.Status);
+        Assert.Equal(["a.example.com", "b.example.com"], (await GetAsync("/api/v1/egress")).GetProperty("hosts").EnumerateArray().Select(static h => h.GetProperty("host").GetString()!).ToArray());
+        await NothingElseAsync();
+    }
+
+    [Fact]
+    public async Task Egress_an_open_application_asks_for_no_list_and_its_deployment_says_open()
+    {
+        var path = await ApplicationAsync("tickets");
+        _ = await DeployAsync(path);
+        await DoneAsync(await NextAsync(TaskKinds.Build), Built());
+        var deploy = await NextAsync(TaskKinds.Deploy);
+        Assert.Equal("open", Text(deploy.GetProperty("instructions"), "egress"));
+        await DoneAsync(deploy, Ran());
         await NothingElseAsync();
     }
 
