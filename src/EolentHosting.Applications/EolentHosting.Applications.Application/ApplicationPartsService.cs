@@ -155,6 +155,11 @@ public sealed class ApplicationPartsService
             throw new EolentValidationException([ValidationItem.Required("/hostName")]);
         }
 
+        if (!await _settings.OwnDomainsAllowedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw ApplicationErrors.Conflict(ApplicationErrors.DomainsNotAllowed);
+        }
+
         var host = HostNames.Normalize(request.HostName) ?? throw new EolentValidationException([ValidationItem.Invalid("/hostName")]);
         if (await _settings.RootDomainAsync(cancellationToken).ConfigureAwait(false) is { } root && HostNames.IsUnder(host, root))
         {

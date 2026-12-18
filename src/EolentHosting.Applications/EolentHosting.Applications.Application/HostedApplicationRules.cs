@@ -35,6 +35,9 @@ public static class ApplicationErrors
     /// <summary>The name is under the installation's own root domain (N1).</summary>
     public const string DomainUnderRoot = "Applications.Domains.UnderRoot";
 
+    /// <summary>The installation does not allow domains of an application's own (N2).</summary>
+    public const string DomainsNotAllowed = "Applications.Domains.NotAllowed";
+
     internal static EolentException Conflict(string code, params (string Name, object? Value)[] arguments) => EolentException.Of(code, 409, arguments);
 }
 

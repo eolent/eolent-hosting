@@ -85,6 +85,12 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Assert.Equal(code, Text(answer.Body, "code"));
     }
 
+    private Task<int> SetOwnDomainsAsync(bool value) => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+    {
+        await services.GetRequiredService<ISettings>().SetAsync(InstallationSettings.OwnDomains, SettingLevel.Tenant, value, new SettingContext(ApplicationsApiHost.TenantA, null));
+        return 0;
+    });
+
     private Task<int> SetRootDomainAsync(string value) => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
     {
         await services.GetRequiredService<ISettings>().SetAsync(InstallationSettings.RootDomain, SettingLevel.Tenant, value, new SettingContext(ApplicationsApiHost.TenantA, null));
@@ -342,6 +348,17 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         Refused(HttpStatusCode.Conflict, ApplicationErrors.DomainUnderRoot, await PostAsync(path + "/domains", new { hostName = "other.apps.example.com" }));
         await SetRootDomainAsync("not a domain");
         Assert.Equal(JsonValueKind.Null, (await GetAsync(path)).GetProperty("address").ValueKind);
+    }
+
+    [Fact]
+    public async Task N2_an_installation_that_does_not_allow_own_domains_refuses_one_and_allows_it_again_when_the_setting_is_on()
+    {
+        var path = await ApplicationAsync();
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(path + "/domains", new { hostName = "first.example.com" })).Status);
+        await SetOwnDomainsAsync(false);
+        Refused(HttpStatusCode.Conflict, ApplicationErrors.DomainsNotAllowed, await PostAsync(path + "/domains", new { hostName = "second.example.com" }));
+        await SetOwnDomainsAsync(true);
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(path + "/domains", new { hostName = "second.example.com" })).Status);
     }
 
     [Fact]

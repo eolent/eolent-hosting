@@ -144,3 +144,10 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Settings of the operator:** `OPERATOR_PROXY_SOCKET`, `OPERATOR_SERVER_ADDRESSES` (comma separated), `OPERATOR_CONSOLE_HOST` with `OPERATOR_CONSOLE_UPSTREAM`, and `OPERATOR_ACME_EMAIL`. Without the first two a routing or check task fails with `Operator.Proxy.NotConfigured`.
 - **A choice:** the file always holds the Console's own address (`Write` refuses to write one without it, and a routing task of an operator that does not know the Console's address fails with `Operator.Proxy.NotConfigured`), and the admin socket is written into every file, because a configuration that leaves either out would take it away from the proxy. A redirect must go to a host that an application serves (no chain, not the Console); a table the writer refuses fails the task with `Operator.Proxy.Refused`. Settings that are not an IP address stop the operator at start with a message that says so.
 - **Gaps carried on:** nothing proves yet that a real Caddy takes this file (B9c does, on the server); the admin socket's file mode `0666` is safe only because the folder it is in is reachable by the operator's group alone: the server setup (`06-proxy.sh` of the deployment repository) makes `/run/eolent-proxy` owned by root, group `eolent-ops`, mode `0750` (and again at every boot through tmpfiles), and nothing else may change that.
+
+## Entry 17: the switch for own domains
+
+- **What:** the setting `Applications.OwnDomains` (on by default). When it is off, adding a domain to an application is refused with `Applications.Domains.NotAllowed` (409); the application's address under the root domain is not touched. The dev hosting turns it off, production leaves it on.
+- **Why:** own names are not part of the dev offer; only the address under the root domain is.
+- **Gaps carried on:** domains that exist when the switch is turned off stay and are served until they are removed; the screen (B11) should hide the option when the setting is off.
+
