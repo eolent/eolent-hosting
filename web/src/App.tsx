@@ -267,6 +267,7 @@ export function App(): ReactNode {
                 search={search}
                 onNavigate={navigate}
                 title={title}
+                versionCheck={{ current: __EOLENT_BUILD_ID__ }}
                 user={user}
                 onSignOut={() => {
                   void session.signOut();

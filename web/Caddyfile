@@ -1,7 +1,10 @@
 # SITE_ADDRESS is a domain (Caddy then gets and renews a certificate) or `:80` (plain http, for a test). AUTHENTICATION_AUTHORITY is the issuer of the identity provider: the browser talks to it (sign-in), so the policy allows it.
 # WEB_CONNECT_ORIGINS (checked by scripts/start-web.sh) adds the outside services that screens call from the browser to connect-src; empty, the browser calls nothing else.
 {$SITE_ADDRESS:localhost} {
-	encode zstd gzip
+	# Everything but the API is compressed. Caddy changes the ETag of a response it compresses ("…-gzip"), and the host refuses
+	# that tag when the browser sends it back in If-Match (412), so every change of a record would fail.
+	@compress not path /api/*
+	encode @compress zstd gzip
 
 	header {
 		X-Content-Type-Options nosniff
@@ -21,10 +24,25 @@
 		respond "Not found" 404
 	}
 
-	# The web project is a single page application: every other address is its index.html (a record's address, /callback of the sign-in).
+	# A new version reaches an open page through these headers and the shell's notice. The files under /assets/ have a hash in their name, so they never change and are kept for a year (immutable); a missing one is a 404
+	# (never index.html, which a cache would then keep under the file's name for a year, as it could during a deploy), and a 404 is not kept. Everything else, index.html and version.json first, is revalidated on every load.
+	# A proxy or CDN in front of this site must pass Cache-Control of these files as it is, or revalidate them, and never cache index.html or version.json.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# The web project is a single page application: every other address is its index.html (a record's address, /callback of the sign-in), so it is revalidated like index.html itself.
 	handle {
 		root * /srv
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
+	}
+
+	handle_errors {
+		@assets path /assets/*
+		header @assets Cache-Control "no-store"
 	}
 }
