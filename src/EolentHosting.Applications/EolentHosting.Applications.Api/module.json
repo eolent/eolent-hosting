@@ -1,7 +1,7 @@
 {
   "manifestVersion": "0.2",
   "name": "applications",
-  "version": "0.2.0-alpha.12",
+  "version": "0.2.0-alpha.13",
   "displayName": "Applications",
   "description": "What runs on this server: the applications with their settings, secrets and own domains (docs/prd/applications.md).",
   "permissions": [

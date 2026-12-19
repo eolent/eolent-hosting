@@ -2,5 +2,5 @@
   "name": "EolentHosting",
   "auth": "oidc",
   "apiUrl": "http://localhost:5000",
-  "eolentVersion": "0.2.0-alpha.12"
+  "eolentVersion": "0.2.0-alpha.13"
 }

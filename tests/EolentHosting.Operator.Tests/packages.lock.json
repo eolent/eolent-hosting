@@ -224,8 +224,8 @@
       "eolenthosting.applications.application": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.2.0-alpha.12, )",
-          "Eolent.Kernel.Validation": "[0.2.0-alpha.12, )",
+          "Eolent.Kernel": "[0.2.0-alpha.13, )",
+          "Eolent.Kernel.Validation": "[0.2.0-alpha.13, )",
           "EolentHosting.Applications.Contracts": "[1.0.0, )",
           "EolentHosting.Applications.Domain": "[1.0.0, )"
         }
@@ -236,7 +236,7 @@
       "eolenthosting.applications.domain": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.2.0-alpha.12, )"
+          "Eolent.Kernel": "[0.2.0-alpha.13, )"
         }
       },
       "eolenthosting.operator": {
@@ -248,9 +248,9 @@
       },
       "Eolent.Kernel": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-alpha.12, )",
-        "resolved": "0.2.0-alpha.12",
-        "contentHash": "0s4Iqu9CuxxFUREwOmicdQY8uhYhruS4eWPKGIdjvVIjeEKxc7MJKxu4JUtMK95BEZZl7tNvZ4MARCg4I/JJhQ==",
+        "requested": "[0.2.0-alpha.13, )",
+        "resolved": "0.2.0-alpha.13",
+        "contentHash": "KtiLKhtEm83+/EWsJHFtTbAx06n9wPwmFYfH3N4mISQ2y4riR1TDvINoGazM2O1ZAbpurr6DrmQOeBQ3TrASdg==",
         "dependencies": {
           "Cronos": "0.13.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.1",
@@ -268,12 +268,12 @@
       },
       "Eolent.Kernel.Validation": {
         "type": "CentralTransitive",
-        "requested": "[0.2.0-alpha.12, )",
-        "resolved": "0.2.0-alpha.12",
-        "contentHash": "WI827JiQbSlJMDTpVZvv+E4hDZlnvLgUJ6sT4MRmrWcRxT1hRh9b4u6A39630tW42iOi0Nsjg35lfmCjrboqxQ==",
+        "requested": "[0.2.0-alpha.13, )",
+        "resolved": "0.2.0-alpha.13",
+        "contentHash": "C/mv3Bn41suaRl137pfP7t+Z9vekGOCHsEHfQFIQofuaQF8RFdElg0gpYClb4OiW/7S7VwE1py5OLE7uY1DLmA==",
         "dependencies": {
           "Cronos": "0.13.0",
-          "Eolent.Kernel": "0.2.0-alpha.12",
+          "Eolent.Kernel": "0.2.0-alpha.13",
           "FluentValidation": "12.2.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.1",
           "MessageFormat": "8.0.0",
