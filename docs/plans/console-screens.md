@@ -9,7 +9,7 @@ Written 2026-12-19. The Console's web shows only the platform screens of the Eol
 
 The main way to deploy stays the command line and the agent's tool (`eolent deploy`); the screens are for looking, for operating, and for the person who has no command line at hand.
 
-## What the API already gives (no backend work in S1 to S3)
+## What the API already gives (no backend work in S1 to S4; the two small gaps are named below)
 
 | Screen part | Operations | Permission |
 |---|---|---|
@@ -17,21 +17,25 @@ The main way to deploy stays the command line and the agent's tool (`eolent depl
 | Deployments, releases, tasks | `GET` of each, with the log tail, `step`, `failureCode` of a deployment | `Applications.Applications.Read` |
 | Deploy | `POST /uploads` (the archive), `POST /deployments`, `POST .../actions/cancel` | `Applications.Deployments.Create` |
 | Start, stop, remove | `POST .../actions/{start,stop,remove}` | `Applications.Applications.Operate`, `.Remove` |
-| Settings, secrets (names only are shown) | `GET/POST/PATCH/DELETE` | `Applications.Settings.Manage` |
-| Domains | `GET/POST/DELETE` | `Applications.Domains.Manage` |
-| Egress | `PUT /applications/{id}/egress`, `GET /egress`, `PUT /egress/allowed-hosts` | `Applications.Egress.Manage` |
+| Settings: list, add, change, remove | `GET/POST/PATCH/DELETE .../settings` | `Applications.Settings.Manage` (also for the list) |
+| Secrets: list of names | `GET .../secrets` | `Applications.Applications.Read` |
+| Secrets: set, replace, remove | `POST/PATCH/DELETE .../secrets` | `Applications.Settings.Manage` |
+| Domains: list | `GET .../domains` | `Applications.Applications.Read` |
+| Domains: add, remove | `POST/DELETE .../domains` | `Applications.Domains.Manage` |
+| Egress: read | `GET /egress` | `Applications.Applications.Read` |
+| Egress: switch an application, edit the allowed hosts | `PUT /applications/{id}/egress`, `PUT /egress/allowed-hosts` | `Applications.Egress.Manage` |
 | Server | `GET /server` | `Applications.Applications.Read` |
 
 ## The screens
 
-1. **Applications** (list): name, address (a link), wanted and observed state, egress (open or closed), memory limit, time of the last deployment and its state. A search by name. Opening a row opens the detail.
+1. **Applications** (list): name, address (a link), wanted and observed state, egress (open or closed), memory limit. The last deployment is **not** a column: the list answer has no such field and one request per row would be an N+1 pattern; it is on the detail. A later slice may add a last-deployment summary to the application record (a backend change) if the list needs it. A search by name. Opening a row opens the detail.
 2. **Application** (detail), with these parts:
    - **Overview**: the same facts, the undeployed-changes flag, the buttons the person's permissions allow (deploy, start, stop, remove, the egress switch).
    - **Deployments**: each with its state, step, failure code and, for a failed one, the log tail (secrets are already replaced by their names on the server), the release it built, and a **Deploy this release again** (a rollback is a deployment of an earlier release). A deployment that is waiting or running updates itself every few seconds.
    - **Releases**: number, when, the image state.
    - **Tasks**: what the operator was asked and what became of it, with the failure code.
    - **Settings and secrets**: settings with their values; secrets by **name only**, with set and replace, never a value shown. Domains with their check state.
-3. **Deploy** (a dialog on the detail): choose a `.tar.gz` (the size limit is the installation's setting and is shown), the upload is checked by the server (the refusal reasons are shown in words, with the stable code), then deploy, with the checkbox for confirming migrations. Beside it a short note says how to pack with `eolent deploy`.
+3. **Deploy** (a dialog on the detail): choose a `.tar.gz`; the upload is checked by the server and the refusal reasons are shown in words, with the stable code (an archive that is too large is refused with the limit in the answer, and the dialog shows it then; no endpoint tells it beforehand, and adding one is not part of this plan), then deploy, with the checkbox for confirming migrations. Beside it a short note says how to pack with `eolent deploy`.
 4. **Server**: memory total and free, the sum of the limits against it, when it was reported, and the egress allowed hosts (read for everyone who can read, edited by whoever holds `Applications.Egress.Manage`).
 
 Every destructive action (remove, stop, replacing a secret, the egress switch from open to closed on a running application, which recreates its containers at the next deployment) asks first and says what will happen and whether it can be undone.
