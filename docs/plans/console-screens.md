@@ -59,6 +59,7 @@ Every destructive action (remove, stop, replacing a secret, the egress switch fr
 ## Two details found in review
 
 - **Changes need `If-Match`.** Changing or removing a setting, a secret, an application (patch), the egress mode and the other writes of the module declare `RequiresIfMatch`: the screens read the record, send its version as `If-Match`, and on a `412` (somebody changed it meanwhile) show the new values and ask again instead of overwriting. The generated client already carries the header.
+  Exempt (no `If-Match`; a screen sends none): creating an application, a setting, a secret or a domain, an upload, a deployment, the actions start, stop, remove and cancel, and the edit of the installation's allowed egress hosts. Required: the patch of an application, the egress mode of an application, change and removal of a setting or a secret, removal of a domain.
 - **Search.** The applications list is declared searchable (`q`, matched by name, one page), so S1 has a search box on it. The generated descriptor in `web/src/generated/lists.ts` lists no `q`: S1 first checks that the kit's list page sends it for this operation, and if not, the fix is in the generated contract, not the backend. The lists of deployments, releases and tasks are not searchable (sortable by `createdAt` only, no filters), so they have no search box; adding one would be a backend change in its own slice.
 - **Why the log tail is safe to show.** The server replaces every secret in a deployment's log tail by its name before it stores it, so the screen shows the text as it is.
 
