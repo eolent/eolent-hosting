@@ -28,7 +28,7 @@ The main way to deploy stays the command line and the agent's tool (`eolent depl
 
 ## The screens
 
-1. **Applications** (list): name, address (a link), wanted and observed state, egress (open or closed), memory limit. The last deployment is **not** a column: the list answer has no such field and one request per row would be an N+1 pattern; it is on the detail. A later slice may add a last-deployment summary to the application record (a backend change) if the list needs it. A search by name. Opening a row opens the detail.
+1. **Applications** (list): name, address (a link), wanted and observed state, egress (open or closed), memory limit. A search by name. The last deployment is **not** a column: the list answer has no such field and one request per row would be an N+1 pattern; it is on the detail. A later slice may add a last-deployment summary to the application record (a backend change) if the list needs it. Opening a row opens the detail.
 2. **Application** (detail), with these parts:
    - **Overview**: the same facts, the undeployed-changes flag, the buttons the person's permissions allow (deploy, start, stop, remove, the egress switch).
    - **Deployments**: each with its state, step, failure code and, for a failed one, the log tail (secrets are already replaced by their names on the server), the release it built, and a **Deploy this release again** (a rollback is a deployment of an earlier release). A deployment that is waiting or running updates itself every few seconds.
@@ -55,6 +55,12 @@ Every destructive action (remove, stop, replacing a secret, the egress switch fr
 | **S2** | The actions: start, stop, remove, cancel, deploy again, the egress switch, and the **Deploy** dialog with the upload | the test application of 2026-12-19 can be created and deployed without the API; a refused archive shows its reason |
 | **S3** | Settings, secrets (names only) and domains | a setting and a secret can be added, changed and removed; no secret value appears anywhere in the page or in a request log |
 | **S4** | The Server page and the egress allowed hosts | the page shows the report; changing the allowed hosts makes the egress task and shows its result |
+
+## Two details found in review
+
+- **Changes need `If-Match`.** Changing or removing a setting, a secret, an application (patch), the egress mode and the other writes of the module declare `RequiresIfMatch`: the screens read the record, send its version as `If-Match`, and on a `412` (somebody changed it meanwhile) show the new values and ask again instead of overwriting. The generated client already carries the header.
+- **Search.** The applications list is declared searchable (`q`, matched by name, one page), so S1 has a search box on it. The generated descriptor in `web/src/generated/lists.ts` lists no `q`: S1 first checks that the kit's list page sends it for this operation, and if not, the fix is in the generated contract, not the backend. The lists of deployments, releases and tasks are not searchable (sortable by `createdAt` only, no filters), so they have no search box; adding one would be a backend change in its own slice.
+- **Why the log tail is safe to show.** The server replaces every secret in a deployment's log tail by its name before it stores it, so the screen shows the text as it is.
 
 ## Decisions proposed (to be confirmed)
 
