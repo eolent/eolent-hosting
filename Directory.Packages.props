@@ -5,7 +5,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <!-- All Eolent packages are released together with one version. -->
-    <EolentVersion>0.2.0-alpha.12</EolentVersion>
+    <EolentVersion>0.2.0-alpha.13</EolentVersion>
   </PropertyGroup>
 
   <ItemGroup>
