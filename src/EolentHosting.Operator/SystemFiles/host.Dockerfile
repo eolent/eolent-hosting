@@ -8,6 +8,11 @@ RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+# A build has no route out except the egress proxy, which lets through HTTPS to the hosts of builds only. The SDK would otherwise ask for the revocation lists of the package signers over plain HTTP (hundreds of refused requests, and a delay for each) and send telemetry:
+# the lists are not asked for (the signature of a package is still checked), and the telemetry is off.
+ENV NUGET_CERT_REVOCATION_MODE=offline \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1
 # Lock files are committed (`dotnet restore` writes them) and the restore holds to them.
 # The package source is nuget.org only: the system's nuget.config says so, and the restore property below holds even when a project or a Directory.Build.props of the upload sets its own sources.
 COPY --from=inputs /inputs ./
