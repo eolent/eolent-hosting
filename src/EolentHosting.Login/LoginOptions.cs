@@ -41,6 +41,15 @@ public sealed class LoginOptions
     /// <summary>The address people are told to write to when a refusal is a mistake (shown in the refusal text). Empty: the sentence is left out.</summary>
     public string ContactAddress { get; set; } = string.Empty;
 
+    /// <summary>The text file with the terms of service. <b>Empty or missing means there are no terms in force:</b> sign-up stays closed and nobody is asked to accept anything. The text goes live only when the file has content, which is the operator's decision.</summary>
+    public string TermsFile { get; set; } = string.Empty;
+
+    /// <summary>A name for the terms version (for example <c>build-stage</c>); the version stored with each acceptance is this name and a fingerprint of the text. Empty: the fingerprint alone.</summary>
+    public string TermsVersion { get; set; } = string.Empty;
+
+    /// <summary>The issuer of the identity provider as people know it (its public address), stored with each acceptance together with the user id (the subject).</summary>
+    public string Issuer { get; set; } = string.Empty;
+
     /// <summary>How long a started sign-in waits for its code.</summary>
     public TimeSpan AttemptLifetime { get; set; } = TimeSpan.FromMinutes(10);
 

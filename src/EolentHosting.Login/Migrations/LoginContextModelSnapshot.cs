@@ -677,6 +677,20 @@ namespace EolentHosting.Login.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("StatementsAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StatementsVersion")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset?>("TermsAcceptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TermsVersion")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.HasKey("UserId");
 
                     b.ToTable("signup_records", (string)null);

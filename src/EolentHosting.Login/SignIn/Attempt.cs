@@ -25,7 +25,7 @@ public sealed record SignInContext(ContextKind Kind, string Value)
 
 /// <summary>
 /// One sign-in, as the page keeps it in memory: the session at the identity provider, who it must belong to, the code while it waits to be confirmed by the e-mailed link, and what has happened to it. An attempt for an address
-/// that cannot sign in (unknown, or the limit is reached) is the same object with no session, so that the answers are the same. Nothing here holds the address.
+/// that cannot sign in (unknown, or the limit is reached) is the same object with no session, so that the answers are the same. The address is held only in memory, after the provider has a session for it, for the record of an acceptance.
 /// </summary>
 internal sealed class Attempt(string id, string linkToken, SignInContext context, DateTimeOffset created)
 {
@@ -53,6 +53,12 @@ internal sealed class Attempt(string id, string linkToken, SignInContext context
     public string? Code { get; set; }
 
     public bool IsNewPerson { get; set; }
+
+    /// <summary>The verified address, in memory for the life of the attempt only, for the record of an acceptance; never logged or counted.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>What the person still has to be asked before the sign-in finishes.</summary>
+    public SignUp.Pending Pending { get; set; }
 
     public int Wrong { get; set; }
 

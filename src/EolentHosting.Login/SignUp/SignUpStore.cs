@@ -40,6 +40,18 @@ public sealed class SignUpRecord
     /// <summary>When the account was created.</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>The version of the terms the person accepted last.</summary>
+    public string? TermsVersion { get; set; }
+
+    /// <summary>When the terms were accepted.</summary>
+    public DateTimeOffset? TermsAcceptedAt { get; set; }
+
+    /// <summary>The version of the two statements (wording and list) the person confirmed last.</summary>
+    public string? StatementsVersion { get; set; }
+
+    /// <summary>When the statements were confirmed.</summary>
+    public DateTimeOffset? StatementsAcceptedAt { get; set; }
+
     /// <summary>Whether the account is held: <see cref="HoldKind.None"/>, only new deployments blocked, or fully held (no sign-in, applications stopped).</summary>
     public HoldKind Hold { get; set; }
 
@@ -91,6 +103,9 @@ public interface ISignUpStore
     /// <summary>The facts of an account, or null when none are kept.</summary>
     Task<SignUpRecord?> FindAsync(string userId, CancellationToken cancellationToken);
 
+    /// <summary>Notes that the terms and/or the statements were accepted (null: unchanged); false when no facts are kept for the account.</summary>
+    Task<bool> SetAcceptanceAsync(string userId, string? termsVersion, string? statementsVersion, DateTimeOffset at, CancellationToken cancellationToken);
+
     /// <summary>Every account's facts (for the rechecks).</summary>
     Task<IReadOnlyList<SignUpRecord>> ListAsync(CancellationToken cancellationToken);
 
@@ -131,6 +146,36 @@ internal sealed class EfSignUpStore(IServiceScopeFactory scopes, TimeProvider ti
         await using var scope = scopes.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<LoginContext>();
         return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(context.SignUps.OrderBy(r => r.CreatedAt), cancellationToken);
+    }
+
+    public async Task<bool> SetAcceptanceAsync(string userId, string? termsVersion, string? statementsVersion, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<LoginContext>();
+        var record = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(context.SignUps.Where(r => r.UserId == userId), cancellationToken);
+        if (record is null)
+        {
+            return false;
+        }
+
+        Accept(record, termsVersion, statementsVersion, at);
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    internal static void Accept(SignUpRecord record, string? termsVersion, string? statementsVersion, DateTimeOffset at)
+    {
+        if (termsVersion is not null)
+        {
+            record.TermsVersion = termsVersion;
+            record.TermsAcceptedAt = at;
+        }
+
+        if (statementsVersion is not null)
+        {
+            record.StatementsVersion = statementsVersion;
+            record.StatementsAcceptedAt = at;
+        }
     }
 
     public async Task<bool> SetHoldAsync(string userId, HoldKind hold, string? reason, DateTimeOffset at, CancellationToken cancellationToken)
@@ -185,6 +230,17 @@ internal sealed class InMemorySignUpStore(TimeProvider time) : ISignUpStore, ICo
     public Task<SignUpRecord?> FindAsync(string userId, CancellationToken cancellationToken) => Task.FromResult(_records.GetValueOrDefault(userId));
 
     public Task<IReadOnlyList<SignUpRecord>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SignUpRecord>>([.. _records.Values]);
+
+    public Task<bool> SetAcceptanceAsync(string userId, string? termsVersion, string? statementsVersion, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        if (!_records.TryGetValue(userId, out var record))
+        {
+            return Task.FromResult(false);
+        }
+
+        EfSignUpStore.Accept(record, termsVersion, statementsVersion, at);
+        return Task.FromResult(true);
+    }
 
     public Task<bool> SetHoldAsync(string userId, HoldKind hold, string? reason, DateTimeOffset at, CancellationToken cancellationToken)
     {

@@ -24,13 +24,14 @@ public sealed class SignInRulesTests
     private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test" };
 
     private readonly InMemorySignUpStore _store;
+    private readonly FixedTerms _terms = new();
 
     public SignInRulesTests() => _store = new InMemorySignUpStore(_zitadel.Time);
 
-    private static SignUpRequest SignUp() => new(new SignUpFacts("Fresh Person", "Fresh s.r.o.", "CZ", null), IPAddress.Parse(Net), "CZ");
+    private static SignUpRequest SignUp() => new(new SignUpFacts("Fresh Person", "Fresh s.r.o.", "CZ", null), IPAddress.Parse(Net), "CZ", new Ticks(true, true, true));
 
     private SignInService Service()
-        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log, new SignUpService(_store, _store, new FixedIpCountry("CZ"), new FixedBlocked(), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log, new SignUpService(_store, _store, new FixedIpCountry("CZ"), new FixedBlocked(), _terms, Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
 
     private async Task<(SignInService Service, string Attempt)> StartedAsync(string email = Alice, SignInContext? context = null, SignUpRequest? signUp = null)
     {
@@ -300,6 +301,8 @@ public sealed class SignInRulesTests
         Assert.Equal(0, _metrics.Value("signups_started_total"));
 
         _options.SignUpOpen = true;
+        _options.Issuer = "https://id.example.test";
+        _terms.Current = FixedTerms.Document;
         // Without the facts of the sign-up form nobody is created, even while sign-up is open.
         await StartedAsync("new@example.test");
         Assert.False(_zitadel.HasUser("new@example.test"));
@@ -339,6 +342,8 @@ public sealed class SignInRulesTests
     {
         _zitadel.AddUser(Alice);
         _options.SignUpOpen = true;
+        _options.Issuer = "https://id.example.test";
+        _terms.Current = FixedTerms.Document;
         var (service, attempt) = await StartedAsync();
         await service.VerifyAsync(attempt, "00000000", Net, default);
         await service.VerifyAsync(attempt, _mailer.Sent.Single().Code, Net, default);
