@@ -48,6 +48,8 @@ public sealed class SignUpBlockedTests
         Assert.Null(FileBlockedCountries.Parse("{\"countries\":[\"RU\"],\"regions\":[\"other\"]}"));
         Assert.Null(FileBlockedCountries.Parse("{\"regions\":[]}"));
         Assert.Null(FileBlockedCountries.Parse("not json"));
+        Assert.Null(FileBlockedCountries.Parse("{\"countries\":[1]}"));
+        Assert.Null(FileBlockedCountries.Parse("{\"countries\":[\"RU\"],\"regions\":[{}]}"));
     }
 
     [Fact]
