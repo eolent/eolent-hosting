@@ -30,6 +30,8 @@ internal sealed class LoginContext(DbContextOptions<LoginContext> options, ITena
             e.Property(r => r.Region).HasMaxLength(20);
             e.Property(r => r.SignUpIp).HasMaxLength(64);
             e.Property(r => r.IpCountry).HasMaxLength(2);
+            e.Property(r => r.Hold).HasConversion<string>().HasMaxLength(20);
+            e.Property(r => r.HoldReason).HasMaxLength(40);
         });
         modelBuilder.Entity<ComplianceRecord>(e =>
         {

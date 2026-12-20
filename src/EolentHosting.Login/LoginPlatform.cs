@@ -55,6 +55,7 @@ public static class LoginPlatform
         services.AddEolentAudit();
         services.AddEolentOutbox(options => configuration.GetSection("Outbox").Bind(options));
         services.AddSingleton<ICodeMailer, MailCodeMailer>();
+        services.AddHostedService<BlockedListRechecker>();
         // The facts of each account and the append-only records are kept in the page's database (these replace the in-memory defaults of the page).
         services.AddSingleton<EfSignUpStore>();
         services.AddSingleton<ISignUpStore>(provider => provider.GetRequiredService<EfSignUpStore>());

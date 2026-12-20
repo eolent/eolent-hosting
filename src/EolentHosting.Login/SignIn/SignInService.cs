@@ -304,7 +304,7 @@ public sealed partial class SignInService
         if (session is null)
         {
             // A person is created only from the sign-up form (which has asked for the facts and passed the checks), and only while sign-up is open.
-            if (!_options.SignUpOpen || signUp is null || _signUps is null || await _zitadel.CreatePersonAsync(email, cancellationToken) is not { } created)
+            if (!_options.SignUpOpen || signUp is null || _signUps is null || _signUps.Evaluate(signUp) != SignUpVerdict.Allowed || await _zitadel.CreatePersonAsync(email, cancellationToken) is not { } created)
             {
                 return;
             }
@@ -426,7 +426,13 @@ public sealed partial class SignInService
             return Refused(Refusal.Expired);
         }
 
-        return await ReadBackAsync(attempt, attempt.SessionToken, cancellationToken) is { } reason ? Refused(reason) : null;
+        if (await ReadBackAsync(attempt, attempt.SessionToken, cancellationToken) is { } reason)
+        {
+            return Refused(reason);
+        }
+
+        // A held account does not get in: whatever it would do afterwards waits for a person's decision.
+        return _signUps is not null && attempt.ExpectedUserId is { } userId && await _signUps.IsHeldFullyAsync(userId, cancellationToken) ? Refused(Refusal.Held) : null;
     }
 
     private async Task<Refusal?> ReadBackAsync(Attempt attempt, string token, CancellationToken cancellationToken)

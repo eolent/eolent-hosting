@@ -1,0 +1,4 @@
+{
+  "countries": ["AF", "BY", "CD", "CF", "CN", "CU", "ET", "HK", "IQ", "IR", "KP", "LB", "LY", "MM", "ML", "MO", "NI", "RU", "SD", "SO", "SS", "SY", "VE", "YE"],
+  "regions": ["crimea", "sevastopol", "donetsk", "luhansk", "zaporizhzhia", "kherson"]
+}

@@ -59,6 +59,11 @@ namespace EolentHosting.Login
             services.AddSingleton<InMemorySignUpStore>();
             services.TryAddSingleton<ISignUpStore>(provider => provider.GetRequiredService<InMemorySignUpStore>());
             services.TryAddSingleton<IComplianceLog>(provider => provider.GetRequiredService<InMemorySignUpStore>());
+            services.AddSingleton<IBlockedCountries>(provider =>
+            {
+                var path = provider.GetRequiredService<IOptions<LoginOptions>>().Value.BlockedCountriesFile;
+                return string.IsNullOrWhiteSpace(path) ? new NoBlockedList() : new FileBlockedCountries(path, provider.GetRequiredService<TimeProvider>());
+            });
             services.AddSingleton<IIpCountryLookup>(provider =>
             {
                 var path = provider.GetRequiredService<IOptions<LoginOptions>>().Value.IpCountryFile;

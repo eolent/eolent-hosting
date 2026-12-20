@@ -61,6 +61,15 @@ public enum Refusal
 
     /// <summary>The sign-up form was used while sign-up is closed.</summary>
     SignUpClosed,
+
+    /// <summary>The stated country (or Ukrainian region) of a sign-up is blocked.</summary>
+    BlockedCountry,
+
+    /// <summary>The country of the IP address of a sign-up is blocked.</summary>
+    BlockedIp,
+
+    /// <summary>The account is held: it cannot sign in until the hold is decided.</summary>
+    Held,
 }
 
 /// <summary>How a person signed in; the values of the label <c>kind</c> of <c>logins_total</c>.</summary>
@@ -170,6 +179,9 @@ public sealed class LoginMetrics
         Refusal.StaffRule => "staff_rule",
         Refusal.BadFacts => "bad_facts",
         Refusal.SignUpClosed => "signup_closed",
+        Refusal.BlockedCountry => "blocked_country",
+        Refusal.BlockedIp => "blocked_ip",
+        Refusal.Held => "held",
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 

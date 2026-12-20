@@ -27,9 +27,9 @@ internal static partial class LoginEndpoints
         app.MapGet("/", (HttpContext http, IOptions<LoginOptions> options) => Html(Pages.Start(SignInContext.None, signUpOpen: options.Value.SignUpOpen)));
 
         // Where a new person signs up. The facts and the checks come before the account is created and before any code is mailed.
-        app.MapGet("/signup", (IOptions<LoginOptions> options, LoginMetrics metrics) =>
+        app.MapGet("/signup", (SignUpService signUps, LoginMetrics metrics) =>
         {
-            if (!options.Value.SignUpOpen)
+            if (!signUps.IsOpen)
             {
                 metrics.Refused(Refusal.SignUpClosed);
                 return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
@@ -46,7 +46,7 @@ internal static partial class LoginEndpoints
                 return Html(Pages.Error("Not allowed", "This form must be sent from this page."), 403);
             }
 
-            if (!options.Value.SignUpOpen)
+            if (!signUps.IsOpen)
             {
                 metrics.Refused(Refusal.SignUpClosed);
                 return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
@@ -60,15 +60,22 @@ internal static partial class LoginEndpoints
                 return Html(Pages.SignUp(FactsMessage(error), email: form["email"]), 400);
             }
 
-            // The occupied regions of Ukraine are refused here, before anything is created.
-            if (facts.Country == "UA" && facts.Region is { } region && SignUpFactsParser.OccupiedRegions.Contains(region))
-            {
-                metrics.Refused(Refusal.BadFacts);
-                return Html(Pages.Error("We cannot provide the service here", "We cannot provide the service in or for the region you stated."), 403);
-            }
-
             var ip = ClientAddress(http);
             var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip));
+            var verdict = await signUps.CheckAsync(request, http.RequestAborted);
+            if (verdict == SignUpVerdict.NoList)
+            {
+                // The list went away after the form was shown: the page is closed, and the person is not told their country is blocked.
+                metrics.Refused(Refusal.SignUpClosed);
+                return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
+            }
+
+            if (verdict != SignUpVerdict.Allowed)
+            {
+                metrics.Refused(verdict == SignUpVerdict.BlockedIp ? Refusal.BlockedIp : Refusal.BlockedCountry);
+                return Html(Pages.Error("We cannot provide the service here", RefusalText(verdict, signUps.ContactAddress)), 403);
+            }
+
             var result = await service.StartAsync(form["email"], SignInContext.None, Network(http), http.RequestAborted, request);
             if (result.NetworkLimited)
             {
@@ -228,11 +235,21 @@ internal static partial class LoginEndpoints
         var finished = await service.CompleteAsync(attempt, http.RequestAborted);
         if (!finished.Ok)
         {
-            return Html(Pages.Error("Sign-in not completed", "Start again."), 403);
+            return finished.Reason == Refusal.Held
+                ? Html(Pages.Error("Account on hold", "This account is on hold while we review it. We will write to you."), 403)
+                : Html(Pages.Error("Sign-in not completed", "Start again."), 403);
         }
 
         ClearCookie(http, options);
         return finished.RedirectUrl is { } to && Uri.TryCreate(to, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? Results.Redirect(uri.AbsoluteUri) : Html(Pages.Done());
+    }
+
+    private static string RefusalText(SignUpVerdict verdict, string contact)
+    {
+        var text = verdict == SignUpVerdict.BlockedIp
+            ? "We cannot provide the service to sign-ups from where your connection appears to be. If this is a mistake, for example because of a VPN, try again without it"
+            : "We cannot provide the service in or for the country or region you stated";
+        return contact.Length > 0 ? $"{text}, or write to {contact}." : text + ".";
     }
 
     private static string FactsMessage(FactsError? error) => error switch
