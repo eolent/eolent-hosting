@@ -20,3 +20,22 @@ dotnet EolentHosting.Login.dll --screen-file accounts.csv --lists ./lists --bloc
 ```
 
 It prints one line per account, `OK` or `REVIEW` with every hit, and exits 0 (nothing to look at), 2 (some account to look at) or 1 (an error). The report holds personal data: read it in the terminal and delete the export afterwards. The command starts nothing else and opens no connection.
+
+## Screening in the sign-up flow
+
+Settings: `Login__ScreeningDirectory` (the directory of the five list files), `Login__ScreeningMaxAgeHours` (72: older lists count as not there), `Login__PrivacyFile` (the privacy notice shown at `/privacy`). **Sign-up stays closed** unless all three lists are loaded, plausible and fresh and the privacy notice is there (as it stays closed without a blocked list or terms).
+
+- **At sign-up**, after the account is created and its facts are kept: the person's name is compared with persons and the organisation's name with organisations. Any possible match creates the account held fully (reason `screening_match`), opens one case per list entry and mails **no code**; the person sees the same "check your mail" page as everybody (no hint). The account has no applications yet.
+- **When a list file changes** (a new version of the lists; looked at every minute), every account is checked again. An exact match holds the account fully (`screening_exact`: no sign-in, no deploys), a possible match holds only new deployments (`screening_review`); both open a case and the applications go on until a person decides. A case for an account and a list entry is opened once: a decision is never reopened.
+- **A different country or birth date never clears a case.** The case shows the countries and birth dates the entry lists and whether it lists the account's stated country; the queue is ordered exact first, then the same country, then the highest score, then the oldest.
+- **A person decides every case** (`--cases` and `--decide`, below). An undecided case stays open: it never becomes a refusal or a clearance by itself. Clearing the last case of an account releases the hold the screening set (never a hold for a blocked country); confirming holds the account fully (`screening_confirmed`) and keeps the data. Every decision is a record with the deciding person's name and the reason.
+- **Gauges** on `/metrics`: `screening_open_cases` and `screening_oldest_open_case_seconds`. No counter or log line holds a name.
+
+The queue, on the page's host (it reads and writes the page's database):
+
+```bash
+dotnet EolentHosting.Login.dll --cases
+dotnet EolentHosting.Login.dll --decide <case id> clear|confirm --by "<name>" --note "<reason>"
+```
+
+`--cases` exits 2 while cases are open. The person who was held is not told by the page; they are contacted by e-mail by the person who decides.

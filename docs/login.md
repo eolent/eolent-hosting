@@ -56,7 +56,7 @@ Each acceptance is a record that is not changed afterwards: the exact texts (wit
 
 ## Settings
 
-Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), `BlockedCountriesFile`, `ContactAddress`, `TermsFile`, `TermsVersion` and `Issuer`, the lifetimes and limits above.
+Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), `BlockedCountriesFile`, `ContactAddress`, `TermsFile`, `TermsVersion`, `PrivacyFile`, `ScreeningDirectory`, `ScreeningMaxAgeHours` and `Issuer`, the lifetimes and limits above.
 
 ## The mail
 
@@ -76,3 +76,5 @@ The code and the link are queued through the kernel's mail module (`IMailSender.
 | `upstream_errors_total` | the identity provider did not answer |
 
 One log line per completed sign-up: `signup_completed <user id>` (the identity provider's user id, no address), so the logs answer "how many per day". No log line holds an address, a code, a token, a subject or a body.
+
+Sanctions-list screening (names against the EU, UK and US lists, the cases and their decisions) and the one-time check of existing accounts are in [screening.md](screening.md).

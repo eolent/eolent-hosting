@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using EolentHosting.Login.SignUp.Screening;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -34,6 +35,9 @@ public enum SignUpVerdict
 
     /// <summary>The terms or one of the two statements was not accepted.</summary>
     NotAccepted,
+
+    /// <summary>The sanctions lists are not loaded or are stale, so nobody can be screened.</summary>
+    NoScreening,
 }
 
 /// <summary>The outcome of accepting at sign-in (an existing account's acceptance step).</summary>
@@ -63,10 +67,14 @@ public sealed partial class SignUpService
     private readonly IBlockedCountries _blocked;
     private readonly LoginOptions _options;
     private readonly ITermsSource _terms;
+    private readonly ScreeningService? _screening;
+    private readonly PrivacyNotice? _privacy;
 
     /// <summary>Creates the service.</summary>
-    public SignUpService(ISignUpStore store, IComplianceLog log, IIpCountryLookup ips, IBlockedCountries blocked, ITermsSource terms, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignUpService> logger)
+    public SignUpService(ISignUpStore store, IComplianceLog log, IIpCountryLookup ips, IBlockedCountries blocked, ITermsSource terms, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignUpService> logger, ScreeningService? screening = null, PrivacyNotice? privacy = null)
     {
+        _screening = screening;
+        _privacy = privacy;
         _terms = terms;
         _blocked = blocked;
         _options = options.Value;
@@ -80,8 +88,8 @@ public sealed partial class SignUpService
     // Every acceptance names the identity provider that verified the person; without the issuer set the record could not say which, so sign-up stays closed.
     private bool HasIssuer => !string.IsNullOrWhiteSpace(_options.Issuer);
 
-    /// <summary>Whether the sign-up form is available: sign-up is switched on, there is a readable blocked list (without one we do not know what we refuse), terms in force and the issuer is set; otherwise it stays closed.</summary>
-    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null && HasIssuer;
+    /// <summary>Whether the sign-up form is available: sign-up is switched on, there is a readable blocked list (without one we do not know what we refuse), terms in force, the issuer is set, the sanctions lists are loaded and fresh and the privacy notice exists; otherwise it stays closed.</summary>
+    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null && HasIssuer && (_screening is null || _screening.Lists is not null) && (_privacy is null || _privacy.Text is not null);
 
     /// <summary>The terms and statements a person is asked to accept now, or null when there are no terms in force (or no list).</summary>
     public AcceptanceTexts? Texts => _terms.Current is { } terms && _blocked.Current is { } list ? AcceptanceTexts.Of(terms, list) : null;
@@ -100,9 +108,14 @@ public sealed partial class SignUpService
             return SignUpVerdict.NoList;
         }
 
-        if (_terms.Current is null || !HasIssuer)
+        if (_terms.Current is null || !HasIssuer || (_privacy is not null && _privacy.Text is null))
         {
             return SignUpVerdict.NoTerms;
+        }
+
+        if (_screening is not null && _screening.Lists is null)
+        {
+            return SignUpVerdict.NoScreening;
         }
 
         if (request.Ticks is not { Terms: true, Statement1: true, Statement2: true })
@@ -128,7 +141,7 @@ public sealed partial class SignUpService
     public async Task<SignUpVerdict> CheckAsync(SignUpRequest request, CancellationToken cancellationToken)
     {
         var verdict = Evaluate(request);
-        if (verdict is SignUpVerdict.Allowed or SignUpVerdict.NoList or SignUpVerdict.NoTerms or SignUpVerdict.NotAccepted)
+        if (verdict is SignUpVerdict.Allowed or SignUpVerdict.NoList or SignUpVerdict.NoTerms or SignUpVerdict.NoScreening or SignUpVerdict.NotAccepted)
         {
             return verdict;
         }
@@ -224,6 +237,11 @@ public sealed partial class SignUpService
             }
 
             await _store.SaveAsync(record, cancellationToken);
+            if (_screening is not null)
+            {
+                await _screening.ScreenNewAsync(record, cancellationToken);
+            }
+
             if (record.TermsVersion is not null && texts is not null)
             {
                 await _log.AppendAsync("acceptance", userId, AcceptanceDetails(texts, new Ticks(true, true, true), email, request.Ip, request.IpCountry, "signup"), cancellationToken);

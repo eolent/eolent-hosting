@@ -6,6 +6,7 @@ using Eolent.Kernel.Data;
 using EolentHosting.Login;
 using EolentHosting.Login.SignIn;
 using EolentHosting.Login.SignUp;
+using EolentHosting.Login.SignUp.Screening;
 using EolentHosting.Login.Web;
 using EolentHosting.Login.Zitadel;
 using Microsoft.AspNetCore.Builder;
@@ -46,6 +47,12 @@ if (args.Contains("--migrate", StringComparer.Ordinal))
     }
 }
 
+// `--cases` lists the open screening cases (exact first, then the same country, then the score) and `--decide <id> clear|confirm --by <name> --note <reason>` records a person's decision.
+if (args.Contains("--cases", StringComparer.Ordinal) || args.Contains("--decide", StringComparer.Ordinal))
+{
+    return await EolentHosting.Login.SignUp.Screening.CasesCommand.RunAsync(args, app.Services, Console.Out, Console.Error);
+}
+
 await app.RunAsync();
 return 0;
 
@@ -70,6 +77,21 @@ namespace EolentHosting.Login
                 var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
                 return string.IsNullOrWhiteSpace(options.TermsFile) ? new NoTerms() : new FileTermsSource(options.TermsFile, options.TermsVersion, provider.GetRequiredService<TimeProvider>());
             });
+            services.AddSingleton<PrivacyNotice>(provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                return new PrivacyNotice(string.IsNullOrWhiteSpace(options.PrivacyFile) ? new NoTerms() : new FileTermsSource(options.PrivacyFile, "privacy", provider.GetRequiredService<TimeProvider>()));
+            });
+            services.AddSingleton<IScreeningLists>(provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                return string.IsNullOrWhiteSpace(options.ScreeningDirectory)
+                    ? new NoScreeningLists()
+                    : new FileScreeningLists(options.ScreeningDirectory, TimeSpan.FromHours(Math.Max(1, options.ScreeningMaxAgeHours)), null, provider.GetRequiredService<TimeProvider>());
+            });
+            services.AddSingleton<InMemoryScreeningCases>();
+            services.TryAddSingleton<IScreeningCases>(provider => provider.GetRequiredService<InMemoryScreeningCases>());
+            services.AddSingleton<ScreeningService>();
             services.AddSingleton<IBlockedCountries>(provider =>
             {
                 var path = provider.GetRequiredService<IOptions<LoginOptions>>().Value.BlockedCountriesFile;

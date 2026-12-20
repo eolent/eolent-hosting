@@ -205,6 +205,7 @@ public sealed class SignUpBlockedPageTests : IAsyncLifetime
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = "true", ["Login:Issuer"] = "https://id.example.test", ["Login:BlockedCountriesFile"] = _file, ["Login:ContactAddress"] = "hello@example.test", ["Login:TermsFile"] = _terms });
         builder.Services.AddLoginPage(builder.Configuration);
+        builder.Services.AddOpenScreening();
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);
         builder.Services.AddSingleton<TimeProvider>(_zitadel.Time);

@@ -236,3 +236,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** a pure name-matching rule, readers for the EU, UK and OFAC lists, an index over them, a loader that refuses a missing or implausible list, and `--screen-file`, a command that checks an exported list of accounts against the lists and the blocked countries from local files only (`docs/screening.md`).
 - **Where it differs from the usual shape:** nothing here touches the database or the network; the screening in the sign-up flow (the next part) is built on this unit and tested separately.
 - **Found while building:** the real lists have 56,000 names between them and index in under a second; legal forms ("s.r.o.", "joint stock company") and the order of the words decide most false results, so the rule drops the first and sorts the second. The EU download needs a login, so that file is supplied by hand and its reader is tested on a fixture only.
+
+## Entry 32: the sign-up gate, part 5: screening in the sign-up flow
+
+- **What:** the page screens each new account's name and organisation against the lists (held fully on a possible match, no code mailed), rechecks every account when a list file changes, keeps one case per account and list entry, and a person decides with `--cases` and `--decide`; sign-up closes unless the lists are loaded and fresh and a privacy notice exists.
+- **Where it differs from the usual shape:** the cases are the page's own table and the queue is a command on the page's host, not a screen of the Console: the Console is a different database and the decision must not wait for it.
+- **Found while building:** an undecided case must not become a stop by itself, so the recheck holds only an exact match fully and the rest only for new deployments; a decision is keyed by account and list entry, so a later list file does not ask the same question twice.

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using EolentHosting.Login.SignUp;
+using EolentHosting.Login.SignUp.Screening;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -77,5 +78,24 @@ public sealed class SignUpDatabaseTests(LoginPostgres postgres)
         await log.AppendAsync("blocked_list_applied", null, new { version = "two" }, default);
         Assert.Contains("two", (await log.LatestAsync("blocked_list_applied", default))!.Json, StringComparison.Ordinal);
         Assert.Null(await log.LatestAsync("nothing", default));
+    }
+
+    [Fact]
+    public async Task A_case_is_kept_once_per_account_and_entry_and_a_decision_is_not_reopened()
+    {
+        await using var provider = await postgres.MigratedAsync("screening_cases");
+        var cases = provider.GetRequiredService<IScreeningCases>();
+        var at = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+        ScreeningCase Make() => new() { Id = Guid.NewGuid(), UserId = "u1", Subject = "person", Name = "A", Country = "CZ", Stage = "recheck", List = "Uk", EntryId = "RUS1", MatchedName = "A", Score = 1, Exact = true, ListsVersion = "v1", CreatedAt = at };
+        var first = Make();
+
+        Assert.True(await cases.AddAsync(first, default));
+        Assert.False(await cases.AddAsync(Make(), default));
+        Assert.True(await cases.ExistsAsync("u1", "Uk", "RUS1", default));
+        Assert.True(await cases.DecideAsync(first.Id, CaseStatus.Cleared, "David", "other person", at, default));
+        Assert.False(await cases.DecideAsync(first.Id, CaseStatus.Confirmed, "David", null, at, default));
+        Assert.False(await cases.AddAsync(Make(), default));
+        var kept = Assert.Single(await cases.ListAsync("u1", default));
+        Assert.Equal((CaseStatus.Cleared, "David"), (kept.Status, kept.DecidedBy));
     }
 }
