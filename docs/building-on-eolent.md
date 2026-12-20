@@ -200,17 +200,15 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Where it differs from Eolent's usual shape:** it has no database and no module: its state (attempts, limits) is in memory because an attempt lives ten minutes, so it runs as one instance. It uses no Eolent package yet; the mail module brings the data, settings and job packages with it.
 - **Found while building:** every change of a session gives it a new token (a read with the old one is refused), so the page carries the latest token; a session with only the user check is valid at the provider, which is why the page reads the session back.
 
-<<<<<<< HEAD
-## Entry 27: the approval gate
-
-- **What:** `src/EolentHosting.LoginGate`, a second host: the identity provider's request target before the two approval calls. It verifies the call's signature, reads the session back with a read-only key and refuses without a confirmed e-mail code (or a staff external sign-in). Tried against a real provider: a device approved by the page after a code passes, and a device approved with a session that has only the user check is refused by the provider (`Execution failed`) and gets no token.
-- **Where it differs from the usual shape:** it is not an Eolent application (no modules, no database); it is a lock, kept small enough to read in one sitting, and it shares no code with the page on purpose.
-=======
 ## Entry 26: the login page sends its mail through the mail module
 
 - **What:** the page queues the code and the link with `IMailSender` of the kernel's mail module, in a unit of work of its own, and the module's dispatcher sends them over SMTP to the relay. The page has a database for what the installed modules keep (mail queue, settings, job runs, audit) and the migration `Initial`; its mail settings come from its configuration and are written into the module's settings at each start.
 - **Where it differs from the usual shape:** the page is not a multi-tenant application, so it runs the platform in single mode with a built-in tenant it never uses, and a grant store that grants nothing (the platform needs one to start). The audit module is installed because the settings and jobs modules record what they change.
 - **What Eolent gave for free:** the queue, the retries, the idempotency key, the address guard and the reason-code-only logging.
 - **Found while building:** a database made by `EnsureCreated` cannot be migrated; the page only migrates (`--migrate`).
->>>>>>> login/l3-mail
+
+## Entry 27: the approval gate
+
+- **What:** `src/EolentHosting.LoginGate`, a second host: the identity provider's request target before the two approval calls. It verifies the call's signature, reads the session back with a read-only key and refuses without a confirmed e-mail code (or a staff external sign-in). Tried against a real provider: a device approved by the page after a code passes, and a device approved with a session that has only the user check is refused by the provider (`Execution failed`) and gets no token.
+- **Where it differs from the usual shape:** it is not an Eolent application (no modules, no database); it is a lock, kept small enough to read in one sitting, and it shares no code with the page on purpose.
 
