@@ -10,7 +10,7 @@ Nothing in it needs the server's address in a repository: use your Console's add
 2. **`Applications__Cli__ClientId`** set on the Console (and `Applications__Cli__Scope` when the default `openid profile email offline_access` does not give a token for the Console). Until it is set `eolent login` is answered `this installation does not allow the command line yet`.
 3. **A public client at the identity provider** with the device flow switched on (Entra ID: _Authentication_, _Allow public client flows_: yes; the client has no secret). Its id is the value of `Applications__Cli__ClientId`. The access token it gives must have the Console's audience (`Authentication:Audience`) and the claims the Console reads (`email`, and the claim for a verified address); **this part has not been tried against Entra yet**: it is the most likely place for a first failure.
 4. **You are known to the Console**: invited by an administrator, or `Identity:AutoProvision` on (it is on in a Development installation).
-5. **The Console accepts only applications of its own Eolent version** (today `0.2.0-alpha.9`, the `EolentVersion` of `Directory.Packages.props`). `eolent new` without `--eolentVersion` makes an application of the newest version, and the upload is refused (`The Eolent version is not supported`). Use `--eolentVersion` as below until the Console moves to a newer version.
+5. **The Console accepts only applications of its own Eolent version** (today `0.2.0-alpha.13`, the `EolentVersion` of `Directory.Packages.props`). `eolent new` of the same release makes an application of that version. If a newer `Eolent.Cli` is installed, `eolent new` makes a newer application and the upload is refused (`The Eolent version is not supported`): use `--eolentVersion` as below until the Console moves to the newer version.
 
 Check 1 to 3 from any computer; it needs no sign-in:
 
@@ -20,24 +20,14 @@ curl -s <console>/api/v1/cli/configuration
 
 It answers a JSON object with `authority`, `audience`, `clientId` and `scope`. A `404` means the client id is not set.
 
-## Install the command line (until it is released)
+## Install the command line
 
-The released `Eolent.Cli` on nuget.org (0.2.0-alpha.12) does not have `login` and `deploy` yet. Either of these works.
-
-**A. A packed tool** (the computer you test on needs only the .NET 10 SDK). On a computer with a clone of `eolent/eolent-dotnet` at `main`:
+`login` and `deploy` are in the released `Eolent.Cli` on nuget.org since 0.2.0-alpha.13 (the computer you test on needs the .NET 10 SDK):
 
 ```bash
-dotnet pack src/Eolent.Cli -c Release -p:Version=0.2.0-alpha.12-login.1 -o ./nupkg
-```
-
-Copy `nupkg/Eolent.Cli.0.2.0-alpha.12-login.1.nupkg` to the test computer, then there:
-
-```bash
-dotnet tool install --global --add-source <folder with the nupkg> Eolent.Cli --version 0.2.0-alpha.12-login.1
+dotnet tool install --global Eolent.Cli --version 0.2.0-alpha.13
 eolent login status        # "Not signed in" is the right answer now
 ```
-
-**B. From a clone**, `dotnet run --project src/Eolent.Cli -- <command>` in place of `eolent <command>` (the clone's `global.json` names the SDK; a newer feature band is fine).
 
 ## The test, step by step
 
@@ -60,8 +50,8 @@ eolent login status
 **2. Make an application the Console accepts.**
 
 ```bash
-dotnet new install Eolent.Templates::0.2.0-alpha.9
-eolent new Shop --eolentVersion 0.2.0-alpha.9
+dotnet new install Eolent.Templates::0.2.0-alpha.13
+eolent new Shop --eolentVersion 0.2.0-alpha.13
 cd Shop
 dotnet tool install --global dotnet-ef        # once
 eolent migrations add Initial                 # a deployment needs a first migration
@@ -92,11 +82,7 @@ It follows the deployment (progress step names appear on the error stream) and e
 
 **7. The other options.** `eolent deploy --no-wait` (returns when the deployment has started, the id is in `--json` as `data.deploymentId`), `--dry-run` (changes nothing), `--json` (one report on stdout), a wrong name (`--app Console`: exit code 2).
 
-**8. The tool server.** The template's `.mcp.json` starts the released tool (`dnx Eolent.Cli@0.2.0-alpha.12 ...`), which has no `deploy` yet. For the test change it to start the packed one:
-
-```json
-{ "mcpServers": { "eolent": { "type": "stdio", "command": "eolent", "args": ["mcp"] } } }
-```
+**8. The tool server.** The template's `.mcp.json` starts the released tool (`dnx Eolent.Cli@0.2.0-alpha.13 ...`), which should have `deploy` and `login_status`; no change is needed. This has not been run on the released tool yet (see the end of this guide): if the tools are missing, say so.
 
 Then an agent in the application's folder gets the tools. Ask the agent whether the command line is signed in (the tool `login_status`) and to deploy (the tool `deploy`; it follows the deployment for up to 10 minutes). A secret is given by name and read from the environment of the tool server, never from a message.
 
@@ -106,9 +92,9 @@ Exit codes of `deploy`: 0 online (or started with `--no-wait`), 1 failed, 2 wron
 
 ## What has been run already, and what not
 
-Run against a local Console (this repository at `main`), a stand-in identity provider with the device flow and a fake operator: login, status, logout, token renewal after the access token ended (refresh token rotated), `EOLENT_TOKEN` with `EOLENT_SERVER`, a refusal of a non-https address, the first deploy with the settings answer, the deploy with values, a second release, a failed build with its log, `--no-wait`, `--dry-run`, `--no-create`, the tool server's `login_status` and `deploy` (a secret from the environment reached no log), the address of a deployed application.
+Run with a build of the command line packed from `eolent-dotnet` `main` at the time (not the released 0.2.0-alpha.13 package), against a local Console (this repository at `main`), a stand-in identity provider with the device flow and a fake operator: login, status, logout, token renewal after the access token ended (refresh token rotated), `EOLENT_TOKEN` with `EOLENT_SERVER`, a refusal of a non-https address, the first deploy with the settings answer, the deploy with values, a second release, a failed build with its log, `--no-wait`, `--dry-run`, `--no-create`, the tool server's `login_status` and `deploy` (a secret from the environment reached no log), the address of a deployed application.
 
-**Not run:** the real identity provider (Entra) and its device flow; the real operator and engine (an actual build, migration and routing); the Console behind the shared proxy; a deployment of a real application over the network.
+**Not run:** the released 0.2.0-alpha.13 package itself, including its tool server (`login_status`, `deploy`); the real identity provider (Entra) and its device flow; the real operator and engine (an actual build, migration and routing); the Console behind the shared proxy; a deployment of a real application over the network.
 
 ## If something fails: what to send back
 
