@@ -13,10 +13,14 @@ WORKDIR /src
 COPY --from=inputs /inputs ./
 RUN dotnet restore src/EolentHosting.Host -p:RestoreLockedMode=true
 COPY . .
-RUN dotnet publish src/EolentHosting.Host -c Release -o /out --no-restore
+# The commit this image is built from (docs: DEPLOYMENT.md, "Which version runs"): it ends up in the assembly's informational version and in the image label below. deploy/compose.yaml passes it (SOURCE_REVISION); without it the version says `unknown`.
+ARG SOURCE_REVISION=unknown
+RUN dotnet publish src/EolentHosting.Host -c Release -o /out --no-restore -p:SourceRevisionId=${SOURCE_REVISION}
 
 # Alpine: its busybox has the wget that the health check below uses. The host runs as the image's own unprivileged user.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
+ARG SOURCE_REVISION=unknown
+LABEL org.opencontainers.image.revision=${SOURCE_REVISION} org.opencontainers.image.source=https://github.com/eolent/eolent-hosting
 WORKDIR /app
 # Npgsql loads the Kerberos library when it connects (an Alpine image does not have it, and the host would fail at its first database call).
 RUN apk add --no-cache krb5-libs

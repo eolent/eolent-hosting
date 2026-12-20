@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy new commits of eolent-hosting main when the machine is idle
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/eolent-hosting-update
+ExecStart=/usr/local/bin/eolent-hosting-update
+TimeoutStartSec=45min

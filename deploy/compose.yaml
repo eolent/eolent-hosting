@@ -7,6 +7,9 @@ x-host: &host-image
   build:
     context: ..
     dockerfile: Dockerfile
+    args:
+      # The commit that is built (the updater of deploy/auto-update sets it; `unknown` when you run compose by hand): shown by eolent-hosting-status.
+      SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
   image: eolenthosting-host:${APP_VERSION:-local}
 
 services:
