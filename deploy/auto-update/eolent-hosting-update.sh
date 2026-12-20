@@ -37,6 +37,14 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 "${git[@]}" fetch -q origin "$BRANCH" || { echo "Cannot fetch $BRANCH of $REPO (the deploy key?)."; exit 1; }
 target=$("${git[@]}" rev-parse FETCH_HEAD)
+# The updater updates itself: when main has a newer copy of this script, it is installed and run instead (once: EOLENT_UPDATER_REEXEC).
+if [ -z "${EOLENT_UPDATER_REEXEC:-}" ] && "${git[@]}" show "$target:deploy/auto-update/eolent-hosting-update.sh" > "$tmp/self" 2>/dev/null \
+   && [ -s "$tmp/self" ] && ! cmp -s "$tmp/self" "$0"; then
+  echo "Installing the newer updater from ${target:0:7}."
+  install -m 0755 "$tmp/self" "${0}.new" && mv -f "${0}.new" "$0"
+  "${git[@]}" show "$target:deploy/auto-update/eolent-hosting-status.sh" > "$tmp/status" 2>/dev/null && [ -s "$tmp/status" ] && install -m 0755 "$tmp/status" "$(dirname "$0")/eolent-hosting-status"
+  exec 9>&-; EOLENT_UPDATER_REEXEC=1 exec "$0"
+fi
 cur_console=$(cat "$STATE/console" 2>/dev/null || true)
 cur_operator=$(cat "$STATE/operator" 2>/dev/null || true)
 [ "$target" != "$cur_console" ] || [ "$target" != "$cur_operator" ] || exit 0
@@ -54,7 +62,7 @@ if ! awk -v c="$cpu" -v m="$MAX_APP_CPU" 'BEGIN { exit !(c <= m) }'; then
 fi
 # Deployments and operator tasks that are not finished (docs/erd/applications.md). A database that cannot be asked counts as not idle.
 if ! busy=$(cd "$deploy_dir" && docker compose exec -T postgres psql -U app -d app -At -v ON_ERROR_STOP=1 -c \
-  "SELECT (SELECT count(*) FROM applications_deployments WHERE state IN ('waiting','running')) + (SELECT count(*) FROM applications_tasks WHERE state IN ('queued','running'))" 2>&1); then
+  "SELECT (SELECT count(*) FROM applications_deployments WHERE \"State\" IN ('waiting','running')) + (SELECT count(*) FROM applications_tasks WHERE \"State\" IN ('queued','running'))" 2>&1); then
   echo "Waiting: the Console's database did not answer: $busy"; exit 0
 fi
 if [ "$busy" != "0" ]; then echo "Waiting: $busy deployment(s) or operator task(s) of applications are not finished."; exit 0; fi
