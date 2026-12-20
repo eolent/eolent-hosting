@@ -33,6 +33,7 @@ services:
       # The relay's own address and nothing wider (the mail module checks it).
       Eolent__OutgoingAddresses__Clients__mail__AllowedNetworks__0: ${MAIL_RELAY_ADDRESS:?}
       Eolent__Tenancy__Mode: Single
+      # The page has a database and a tenant of its own, separate from the main application's (the sign-in mail is a host message and nothing is shared), so this id is its own and need not match another one. Keep it: rows carry it.
       Eolent__Tenancy__BuiltInTenantId: 6f1c2d3e-0a4b-4c5d-8e9f-0a1b2c3d4e5f
       Eolent__DataProtection__ApplicationName: eolenthosting-login
       Eolent__DataProtection__KeysPath: /keys
