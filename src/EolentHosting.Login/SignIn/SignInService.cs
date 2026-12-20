@@ -315,6 +315,13 @@ public sealed partial class SignInService
         }
 
         var challenge = await _zitadel.ChallengeOtpEmailAsync(session.SessionId, cancellationToken);
+        if (challenge is null && !isNew && await _zitadel.GetSessionAsync(session.SessionId, session.SessionToken, cancellationToken) is { UserId: { } existing })
+        {
+            // A person whose creation stopped before the e-mail code was registered: register it now and ask again.
+            await _zitadel.EnsureOtpEmailAsync(existing, cancellationToken);
+            challenge = await _zitadel.ChallengeOtpEmailAsync(session.SessionId, cancellationToken);
+        }
+
         var state = challenge is null ? null : await _zitadel.GetSessionAsync(session.SessionId, challenge.SessionToken, cancellationToken);
         if (challenge is null || state?.UserId is not { } userId)
         {
