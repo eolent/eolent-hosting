@@ -9,7 +9,7 @@ namespace EolentHosting.Login.SignUp.Screening;
 
 /// <summary>
 /// The one-time check of the accounts that exist (and a check that can be repeated whenever a person is added by hand). The operator exports a CSV of the accounts (<c>label,name,organisation,country</c>; the label is their own key, for example the user
-/// id; an empty organisation means an individual) and runs <c>dotnet EolentHosting.Login.dll --screen-file accounts.csv --lists &lt;directory&gt; [--blocked blocked-countries.json]</c>. It reads local files only: no network, no database, nothing is
+/// id; an empty organisation means an individual) and runs <c>dotnet EolentHosting.Login.dll --screen-file accounts.csv --lists &lt;directory&gt; --blocked blocked-countries.json</c>. It reads local files only: no network, no database, nothing is
 /// sent anywhere. It prints, for each account, the blocked-country result and every possible match of the name and of the organisation (the list, the entry, the matched name, the score, whether the words are identical, the listed countries and
 /// birth dates next to the stated country), and exits 0 when no account needs a look, 2 when some does, 1 on an error. A person looks at every line that is not OK; the report has personal data, so it goes to the terminal, not to a log.
 /// </summary>
@@ -22,7 +22,7 @@ public static class ScreenFileCommand
         var lists = Value(args, "--lists");
         if (accounts is null || lists is null)
         {
-            error.WriteLine("Usage: --screen-file <accounts.csv> --lists <directory with eu.xml, uk.xml, sdn.csv, alt.csv, add.csv> [--blocked <blocked-countries.json>]");
+            error.WriteLine("Usage: --screen-file <accounts.csv> --lists <directory with eu.xml, uk.xml, sdn.csv, alt.csv, add.csv> <--blocked blocked-countries.json>");
             return 1;
         }
 
@@ -37,15 +37,28 @@ public static class ScreenFileCommand
             return 1;
         }
 
-        BlockedList? blocked = null;
-        if (Value(args, "--blocked") is { } blockedPath)
+        // The blocked countries are required, as the sign-up page is closed without them: leaving them out would report accounts from a blocked country as clean.
+        if (Value(args, "--blocked") is not { } blockedPath)
+        {
+            error.WriteLine("The blocked-country file is required: add --blocked <blocked-countries.json>.");
+            return 1;
+        }
+
+        BlockedList? blocked;
+        try
         {
             blocked = FileBlockedCountries.Parse(File.ReadAllText(blockedPath));
-            if (blocked is null)
-            {
-                error.WriteLine("The blocked-country file could not be read.");
-                return 1;
-            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine(exception.Message);
+            return 1;
+        }
+
+        if (blocked is null)
+        {
+            error.WriteLine("The blocked-country file could not be read.");
+            return 1;
         }
 
         List<(int Line, string Label, string Name, string? Organisation, string Country)> rows;
@@ -53,7 +66,7 @@ public static class ScreenFileCommand
         {
             rows = ReadAccounts(accounts);
         }
-        catch (InvalidDataException exception)
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             error.WriteLine(exception.Message);
             return 1;
@@ -69,7 +82,7 @@ public static class ScreenFileCommand
             {
                 findings.Add(countryText.Length == 0 ? "no country" : $"country '{countryText}' is not a country code");
             }
-            else if (blocked is not null && blocked.Countries.Contains(country))
+            else if (blocked.Countries.Contains(country))
             {
                 findings.Add($"BLOCKED COUNTRY {country}");
             }

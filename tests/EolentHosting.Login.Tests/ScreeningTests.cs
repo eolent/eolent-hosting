@@ -299,4 +299,33 @@ public sealed class ScreeningTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void The_screen_file_command_needs_the_blocked_countries_and_exits_1_on_a_missing_file()
+    {
+        var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        var error = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        var missing = Path.Combine(Path.GetTempPath(), "no-such-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(missing);
+        try
+        {
+            File.WriteAllText(Path.Combine(missing, "uk.xml"), UkXml);
+            File.WriteAllText(Path.Combine(missing, "eu.xml"), EuXml);
+            File.WriteAllText(Path.Combine(missing, "sdn.csv"), SdnCsv);
+            File.WriteAllText(Path.Combine(missing, "alt.csv"), AltCsv);
+            File.WriteAllText(Path.Combine(missing, "add.csv"), AddCsv);
+            var accounts = Path.Combine(missing, "accounts.csv");
+            File.WriteAllText(accounts, "label,name,organisation,country\n1,Jan Novak,,CZ\n");
+            var small = new ListLoader.Minimums(1, 1, 1);
+
+            Assert.Equal(1, ScreenFileCommand.Run(["--screen-file", accounts, "--lists", missing], output, error, small));
+            Assert.Contains("required", error.ToString(), StringComparison.Ordinal);
+            Assert.Equal(1, ScreenFileCommand.Run(["--screen-file", accounts, "--lists", missing, "--blocked", Path.Combine(missing, "nope.json")], output, error, small));
+            Assert.Equal(1, ScreenFileCommand.Run(["--screen-file", Path.Combine(missing, "nope.csv"), "--lists", missing, "--blocked", accounts], output, error, small));
+        }
+        finally
+        {
+            Directory.Delete(missing, true);
+        }
+    }
 }
