@@ -136,10 +136,11 @@ public sealed partial class SignUpService
                 continue;
             }
 
+            // The record first: if the hold cannot be saved the pass is tried again and the account is still seen; a hold without its record cannot happen.
+            await _log.AppendAsync("held", record.UserId, new { reason = "blocked_country", country = record.Country, region = record.Region, listVersion = list.Version }, cancellationToken);
             if (await _store.SetHoldAsync(record.UserId, HoldKind.Full, "blocked_country", _time.GetUtcNow(), cancellationToken))
             {
                 held++;
-                await _log.AppendAsync("held", record.UserId, new { reason = "blocked_country", country = record.Country, region = record.Region, listVersion = list.Version }, cancellationToken);
             }
         }
 

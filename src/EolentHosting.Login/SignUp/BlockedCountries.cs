@@ -103,7 +103,7 @@ internal sealed class FileBlockedCountries(string path, TimeProvider time) : IBl
             }
 
             var regions = root.TryGetProperty("regions", out var r) && r.ValueKind == JsonValueKind.Array ? r.EnumerateArray().Select(static e => e.GetString() ?? string.Empty).ToList() : [];
-            return regions.Any(static x => !SignUpFactsParser.UkraineRegions.Contains(x.Trim().ToLowerInvariant(), StringComparer.Ordinal)) ? null : new BlockedList(codes, regions);
+            return regions.Any(static x => !SignUpFactsParser.OccupiedRegions.Contains(x.Trim().ToLowerInvariant(), StringComparer.Ordinal)) ? null : new BlockedList(codes, regions);
         }
         catch (JsonException)
         {
