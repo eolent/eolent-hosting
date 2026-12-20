@@ -73,7 +73,20 @@ internal sealed class ZitadelReader(HttpClient http) : ISessionReader
             }
 
             // Anything else that is not a success (not found, permission denied) is "cannot read": the gate refuses.
-            return response.IsSuccessStatusCode ? JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject : null;
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            try
+            {
+                return JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
+            }
+            catch (System.Text.Json.JsonException exception)
+            {
+                // A body the gate cannot read is "unavailable": it is refused through the gate's own path and counted.
+                throw new ReaderUnavailableException("The identity provider answered with something unreadable.", exception);
+            }
         }
     }
 }

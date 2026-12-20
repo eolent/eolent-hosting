@@ -192,6 +192,24 @@ public sealed class GateTests
         Assert.False(SignatureVerifier.IsValid(good, Encoding.UTF8.GetBytes(body), string.Empty, now, tolerance));
     }
 
+    private sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
+    [Fact]
+    public async Task A_body_the_reader_cannot_parse_is_refused_through_the_gates_own_path()
+    {
+        using var http = new HttpClient(new StubHandler(HttpStatusCode.OK, "<html>not json</html>")) { BaseAddress = new Uri("http://zitadel.test") };
+        var gate = new ApprovalGate(new ZitadelReader(http), Options.Create(_options), _time, NullLogger<ApprovalGate>.Instance);
+
+        var decision = await gate.DecideAsync(Request(), default);
+
+        Assert.False(decision.Allowed);
+        Assert.Equal(GateRefusal.Unavailable, decision.Reason);
+    }
+
     // --- over HTTP ---
 
     private async Task<(WebApplication App, HttpClient Http)> HostAsync()
