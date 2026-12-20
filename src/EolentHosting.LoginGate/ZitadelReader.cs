@@ -58,6 +58,10 @@ internal sealed class ZitadelReader(HttpClient http) : ISessionReader
         {
             throw new ReaderUnavailableException("The identity provider could not be reached.", exception);
         }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ReaderUnavailableException("The identity provider did not answer in time.", exception);
+        }
 
         using (response)
         {
