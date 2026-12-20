@@ -311,6 +311,19 @@ public sealed class ScreeningFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Sign_up_opens_without_lists_when_name_screening_is_switched_off_and_nobody_is_screened()
+    {
+        _options.ScreeningEnabled = false;
+        _lists.Current = null;
+        var signUps = SignUps(Screening());
+        Assert.True(signUps.IsOpen);
+        Assert.Equal(SignUpVerdict.Allowed, signUps.Evaluate(Request("Vladimir Putin")));
+
+        // The country checks stay: a blocked country is refused whether or not names are screened.
+        Assert.NotEqual(SignUpVerdict.Allowed, signUps.Evaluate(Request("Eva Novakova", country: "RU")));
+    }
+
+    [Fact]
     public void The_lists_directory_loads_when_fresh_and_counts_as_not_there_when_stale_or_broken()
     {
         var lists = new FileScreeningLists(_dir, TimeSpan.FromHours(72), new ListLoader.Minimums(1, 1, 1), _zitadel.Time);

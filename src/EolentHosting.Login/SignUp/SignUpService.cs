@@ -86,10 +86,13 @@ public sealed partial class SignUpService
     }
 
     // Every acceptance names the identity provider that verified the person; without the issuer set the record could not say which, so sign-up stays closed.
+    // Name screening against the sanctions lists can be switched off (Login:ScreeningEnabled=false) while the lists cannot be had; the country checks and the two statements stay.
+    private bool ScreeningOn => _options.ScreeningEnabled && _screening is not null;
+
     private bool HasIssuer => !string.IsNullOrWhiteSpace(_options.Issuer);
 
     /// <summary>Whether the sign-up form is available: sign-up is switched on, there is a readable blocked list (without one we do not know what we refuse), terms in force, the issuer is set, the sanctions lists are loaded and fresh and the privacy notice exists; otherwise it stays closed.</summary>
-    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null && HasIssuer && (_screening is null || _screening.Lists is not null) && (_privacy is null || _privacy.Text is not null);
+    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null && HasIssuer && (!ScreeningOn || _screening!.Lists is not null) && (_privacy is null || _privacy.Text is not null);
 
     /// <summary>The terms and statements a person is asked to accept now, or null when there are no terms in force (or no list).</summary>
     public AcceptanceTexts? Texts => _terms.Current is { } terms && _blocked.Current is { } list ? AcceptanceTexts.Of(terms, list) : null;
@@ -113,7 +116,7 @@ public sealed partial class SignUpService
             return SignUpVerdict.NoTerms;
         }
 
-        if (_screening is not null && _screening.Lists is null)
+        if (ScreeningOn && _screening!.Lists is null)
         {
             return SignUpVerdict.NoScreening;
         }
@@ -237,11 +240,11 @@ public sealed partial class SignUpService
             }
 
             await _store.SaveAsync(record, cancellationToken);
-            if (_screening is not null)
+            if (ScreeningOn)
             {
                 try
                 {
-                    await _screening.ScreenNewAsync(record, cancellationToken);
+                    await _screening!.ScreenNewAsync(record, cancellationToken);
                 }
 #pragma warning disable CA1031 // Rethrown below: the failure still ends the sign-up, after the account is held.
                 catch (Exception)
