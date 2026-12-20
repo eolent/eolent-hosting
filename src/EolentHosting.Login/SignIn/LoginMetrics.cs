@@ -55,6 +55,12 @@ public enum Refusal
 
     /// <summary>A staff sign-in was refused by the tenant or domain rule.</summary>
     StaffRule,
+
+    /// <summary>The facts of the sign-up form were missing or not valid.</summary>
+    BadFacts,
+
+    /// <summary>The sign-up form was used while sign-up is closed.</summary>
+    SignUpClosed,
 }
 
 /// <summary>How a person signed in; the values of the label <c>kind</c> of <c>logins_total</c>.</summary>
@@ -162,6 +168,8 @@ public sealed class LoginMetrics
         Refusal.BadOrigin => "bad_origin",
         Refusal.Upstream => "upstream",
         Refusal.StaffRule => "staff_rule",
+        Refusal.BadFacts => "bad_facts",
+        Refusal.SignUpClosed => "signup_closed",
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 

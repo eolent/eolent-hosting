@@ -1,8 +1,11 @@
 using System;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using EolentHosting.Login.SignIn;
+using EolentHosting.Login.SignUp;
 using EolentHosting.Login.Zitadel;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace EolentHosting.Login.Tests;
@@ -20,13 +23,19 @@ public sealed class SignInRulesTests
     private readonly CapturingLogger<SignInService> _log = new();
     private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test" };
 
-    private SignInService Service()
-        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log) { MinimumStartTime = TimeSpan.Zero };
+    private readonly InMemorySignUpStore _store;
 
-    private async Task<(SignInService Service, string Attempt)> StartedAsync(string email = Alice, SignInContext? context = null)
+    public SignInRulesTests() => _store = new InMemorySignUpStore(_zitadel.Time);
+
+    private static SignUpRequest SignUp() => new(new SignUpFacts("Fresh Person", "Fresh s.r.o.", "CZ", null), IPAddress.Parse(Net), "CZ");
+
+    private SignInService Service()
+        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log, new SignUpService(_store, _store, new FixedIpCountry("CZ"), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+
+    private async Task<(SignInService Service, string Attempt)> StartedAsync(string email = Alice, SignInContext? context = null, SignUpRequest? signUp = null)
     {
         var service = Service();
-        var started = await service.StartAsync(email, context ?? Auth, Net, default);
+        var started = await service.StartAsync(email, context ?? Auth, Net, default, signUp);
         return (service, started.AttemptId!);
     }
 
@@ -291,7 +300,12 @@ public sealed class SignInRulesTests
         Assert.Equal(0, _metrics.Value("signups_started_total"));
 
         _options.SignUpOpen = true;
-        var (service, attempt) = await StartedAsync("new@example.test");
+        // Without the facts of the sign-up form nobody is created, even while sign-up is open.
+        await StartedAsync("new@example.test");
+        Assert.False(_zitadel.HasUser("new@example.test"));
+        Assert.Empty(_store.Records);
+
+        var (service, attempt) = await StartedAsync("new@example.test", signUp: SignUp());
         Assert.True(_zitadel.HasUser("new@example.test"));
         Assert.Equal(1, _metrics.Value("signups_started_total"));
         Assert.Equal(0, _metrics.Value("signups_completed_total"));
@@ -328,7 +342,7 @@ public sealed class SignInRulesTests
         var (service, attempt) = await StartedAsync();
         await service.VerifyAsync(attempt, "00000000", Net, default);
         await service.VerifyAsync(attempt, _mailer.Sent.Single().Code, Net, default);
-        var (_, fresh) = await StartedAsync("fresh.person@sub.example.test");
+        var (_, fresh) = await StartedAsync("fresh.person@sub.example.test", signUp: SignUp());
 
         Assert.DoesNotContain("alice", _mailer.Sent[0].Key, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("example", _mailer.Sent[0].Key, StringComparison.OrdinalIgnoreCase);

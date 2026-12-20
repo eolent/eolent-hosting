@@ -212,3 +212,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** `src/EolentHosting.LoginGate`, a second host: the identity provider's request target before the two approval calls. It verifies the call's signature, reads the session back with a read-only key and refuses without a confirmed e-mail code (or a staff external sign-in). Tried against a real provider: a device approved by the page after a code passes, and a device approved with a session that has only the user check is refused by the provider (`Execution failed`) and gets no token.
 - **Where it differs from the usual shape:** it is not an Eolent application (no modules, no database); it is a lock, kept small enough to read in one sitting, and it shares no code with the page on purpose.
 
+
+## Entry 28: the sign-up gate, part 1: the facts of a sign-up
+
+- **What:** a sign-up form (`/signup`) that asks for the person's name, the organisation (or "individual") and the country, records the sign-up IP address and its country (DB-IP's free country list), and keeps all of it with the new account in the page's own database, next to an append-only table of records. The plain sign-in start no longer creates people.
+- **Where it differs from the usual shape:** the facts are the page's own tables in `LoginContext`, not a module with a manifest: the page has no tenants and the audit module's entries are manifest-driven, so a free-form record needs a table of its own. The tables are host-level (not tenant-scoped).
+- **Found while building:** creating the account and keeping its facts are two writes at two services; a failure between them must not let the person in without facts, which is what the acceptance step of the sign-in is for.

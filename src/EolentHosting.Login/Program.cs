@@ -5,12 +5,14 @@ using System.Net.Http.Headers;
 using Eolent.Kernel.Data;
 using EolentHosting.Login;
 using EolentHosting.Login.SignIn;
+using EolentHosting.Login.SignUp;
 using EolentHosting.Login.Web;
 using EolentHosting.Login.Zitadel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 // The login page: a platform service of its own (never a customer application). It signs a person in only through the identity provider's session API and holds the key to it.
@@ -53,6 +55,15 @@ namespace EolentHosting.Login
             services.AddSingleton(TimeProvider.System);
             services.AddSingleton<LoginMetrics>();
             services.AddSingleton<SignInService>();
+            services.AddSingleton<SignUpService>();
+            services.AddSingleton<InMemorySignUpStore>();
+            services.TryAddSingleton<ISignUpStore>(provider => provider.GetRequiredService<InMemorySignUpStore>());
+            services.TryAddSingleton<IComplianceLog>(provider => provider.GetRequiredService<InMemorySignUpStore>());
+            services.AddSingleton<IIpCountryLookup>(provider =>
+            {
+                var path = provider.GetRequiredService<IOptions<LoginOptions>>().Value.IpCountryFile;
+                return string.IsNullOrWhiteSpace(path) ? new NoIpCountry() : new FileIpCountry(path, provider.GetRequiredService<TimeProvider>());
+            });
             services.AddSingleton<ICodeMailer, NoMailer>();
             services.AddHttpClient<IZitadelApi, ZitadelApi>((provider, http) =>
             {
