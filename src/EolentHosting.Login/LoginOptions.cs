@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace EolentHosting.Login;
 
@@ -59,5 +58,4 @@ public sealed class LoginOptions
 
     /// <summary>The window of the per-network limits.</summary>
     public TimeSpan NetworkWindow { get; set; } = TimeSpan.FromMinutes(10);
-} = [];
 }
