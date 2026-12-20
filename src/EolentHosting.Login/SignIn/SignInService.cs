@@ -366,6 +366,12 @@ public sealed partial class SignInService
                 return;
             }
 
+            if (await _signUps.IsHeldFullyAsync(created, cancellationToken))
+            {
+                // A possible match with a sanctions list: the account waits for a person, and no code is mailed.
+                return;
+            }
+
             session = await _zitadel.CreateSessionAsync(email, cancellationToken);
             isNew = true;
             if (session is null)

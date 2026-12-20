@@ -264,6 +264,7 @@ public sealed class SignUpTermsPageTests : IAsyncLifetime
             ["Login:TermsFile"] = Path.Combine(_dir, "terms.txt"),
         });
         builder.Services.AddLoginPage(builder.Configuration);
+        builder.Services.AddOpenScreening();
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);
         builder.Services.AddSingleton<TimeProvider>(_zitadel.Time);

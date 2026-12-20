@@ -99,6 +99,7 @@ public enum LoginKind
 public sealed class LoginMetrics
 {
     private readonly ConcurrentDictionary<string, long> _counters = new();
+    private readonly ConcurrentDictionary<string, double> _gauges = new();
 
     /// <summary>Creates the counters, all at zero, so that a scrape sees them before the first event.</summary>
     public LoginMetrics()
@@ -137,6 +138,12 @@ public sealed class LoginMetrics
     /// <summary>Something was refused.</summary>
     public void Refused(Refusal reason) => Add(Key("refused_total", "reason", Label(reason)));
 
+    /// <summary>Sets a gauge (a value that goes up and down, such as the number of open screening cases).</summary>
+    public void SetGauge(string name, double value) => _gauges[name] = value;
+
+    /// <summary>The value of a gauge (for tests).</summary>
+    public double Gauge(string name) => _gauges.TryGetValue(name, out var v) ? v : 0;
+
     /// <summary>The value of a counter (for tests); the name as in the text, for example <c>refused_total{reason="used"}</c>.</summary>
     public long Value(string key) => _counters.TryGetValue(key, out var v) ? Interlocked.Read(ref v) : 0;
 
@@ -154,6 +161,11 @@ public sealed class LoginMetrics
             {
                 text.Append(counter.Key).Append(' ').Append(counter.Value.ToString(CultureInfo.InvariantCulture)).Append('\n');
             }
+        }
+
+        foreach (var gauge in _gauges.OrderBy(static g => g.Key, StringComparer.Ordinal))
+        {
+            text.Append("# TYPE ").Append(gauge.Key).Append(" gauge\n").Append(gauge.Key).Append(' ').Append(gauge.Value.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
         }
 
         return text.ToString();

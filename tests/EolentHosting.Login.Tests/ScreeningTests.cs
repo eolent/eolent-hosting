@@ -83,7 +83,7 @@ public sealed class ScreeningTests
         Assert.True(Score("Jin Ping", "Jinping") < 1.0);
     }
 
-    private const string UkXml = """
+    internal const string UkXml = """
         <?xml version="1.0" encoding="utf-8"?>
         <Designations>
           <Designation>
@@ -110,7 +110,7 @@ public sealed class ScreeningTests
         </Designations>
         """;
 
-    private const string EuXml = """
+    internal const string EuXml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="2026-12-18T10:00:00.000+01:00">
           <sanctionEntity logicalId="13" euReferenceNumber="EU.1.1">
@@ -128,18 +128,18 @@ public sealed class ScreeningTests
         </export>
         """;
 
-    private const string SdnCsv = """
+    internal const string SdnCsv = """
         100,"PUTIN, Vladimir Vladimirovich","individual","RUSSIA-EO14024",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"DOB 07 Oct 1952; POB Leningrad, Russia; nationality Russia; Gender Male."
         200,"GAZPROMBANK, JSC",-0- ,"RUSSIA-EO14024",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"a.k.a. 'GPB'."
         300,"STAR OF THE SEA","vessel","SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0-
         """;
 
-    private const string AltCsv = """
+    internal const string AltCsv = """
         100,1,"aka","PUTIN, Vladimir",-0-
         200,2,"aka","GPB",-0-
         """;
 
-    private const string AddCsv = """
+    internal const string AddCsv = """
         200,5,"Nametkina Street 16","Moscow","Russia",-0-
         """;
 

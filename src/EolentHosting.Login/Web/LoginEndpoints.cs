@@ -41,6 +41,9 @@ internal static partial class LoginEndpoints
         // The terms in force, to read before accepting (a page of its own; 404 when there are none).
         app.MapGet("/terms", (SignUpService signUps) => signUps.Texts is { } texts ? Html(Pages.Terms(texts.Terms.Text)) : Html(Pages.Error("No terms yet", "There are no terms in force."), 404));
 
+        // The privacy notice shown at sign-up (a page of its own; 404 when there is none).
+        app.MapGet("/privacy", (PrivacyNotice privacy) => privacy.Text is { } text ? Html(Pages.Privacy(text)) : Html(Pages.Error("No notice yet", "There is no privacy notice yet."), 404));
+
         // The step before a sign-in finishes when the person still has to accept something: asked here, in a browser, after the code, and nowhere else.
         app.MapGet("/accept", (HttpContext http, SignInService service, SignUpService signUps) =>
         {
@@ -116,7 +119,7 @@ internal static partial class LoginEndpoints
             var ip = ClientAddress(http);
             var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip), ticks);
             var verdict = await signUps.CheckAsync(request, http.RequestAborted);
-            if (verdict is SignUpVerdict.NoList or SignUpVerdict.NoTerms)
+            if (verdict is SignUpVerdict.NoList or SignUpVerdict.NoTerms or SignUpVerdict.NoScreening)
             {
                 // The list or the terms went away after the form was shown: the page is closed, and the person is not told their country is blocked.
                 metrics.Refused(Refusal.SignUpClosed);

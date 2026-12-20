@@ -25,6 +25,9 @@ internal static class Pages
     public static string Terms(string text)
         => Layout("Terms of service", $"<h1>Terms of service</h1><pre class=\"terms\">{Enc(text)}</pre><p><a href=\"/signup\">Back to the sign-up</a></p>");
 
+    public static string Privacy(string text)
+        => Layout("Privacy notice", $"<h1>Privacy notice</h1><pre class=\"terms\">{Enc(text)}</pre><p><a href=\"/signup\">Back to the sign-up</a></p>");
+
     public static string Accept(AcceptanceTexts texts, Pending pending, string? notice = null, SignUpFacts? facts = null)
     {
         var form = new StringBuilder("<form method=\"post\" action=\"/accept\">");
@@ -93,7 +96,7 @@ internal static class Pages
               {AcceptanceFields(texts, Pending.Terms | Pending.Statements)}
               <button type="submit">Send the code</button>
             </form>
-            <p class="small">IP geolocation data by <a href="https://db-ip.com">DB-IP</a>. <a href="/">Sign in instead</a></p>
+            <p class="small">IP geolocation data by <a href="https://db-ip.com">DB-IP</a>. <a href="/privacy">Privacy notice</a>. <a href="/">Sign in instead</a></p>
             """);
     }
 

@@ -44,6 +44,15 @@ public sealed class LoginOptions
     /// <summary>The text file with the terms of service. <b>Empty or missing means there are no terms in force:</b> sign-up stays closed and nobody is asked to accept anything. The text goes live only when the file has content, which is the operator's decision.</summary>
     public string TermsFile { get; set; } = string.Empty;
 
+    /// <summary>The directory with the sanctions lists (<c>eu.xml</c>, <c>uk.xml</c>, <c>sdn.csv</c>, <c>alt.csv</c>, <c>add.csv</c>; see <c>docs/screening.md</c>). <b>Sign-up stays closed while the lists are not all loaded and fresh.</b></summary>
+    public string ScreeningDirectory { get; set; } = string.Empty;
+
+    /// <summary>How old, in hours, the oldest list file may be before the lists count as stale and sign-up closes. Default 72.</summary>
+    public int ScreeningMaxAgeHours { get; set; } = 72;
+
+    /// <summary>The text file with the privacy notice shown at sign-up. Empty or missing: no notice, and <b>sign-up stays closed</b>.</summary>
+    public string PrivacyFile { get; set; } = string.Empty;
+
     /// <summary>A name for the terms version (for example <c>build-stage</c>); the version stored with each acceptance is this name and a fingerprint of the text. Empty: the fingerprint alone.</summary>
     public string TermsVersion { get; set; } = string.Empty;
 
