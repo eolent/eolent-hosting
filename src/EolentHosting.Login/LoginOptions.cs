@@ -32,6 +32,9 @@ public sealed class LoginOptions
     /// <summary>True when a new address may create a person (open sign-up). Off until sign-up opens; then an unknown address gets the same answer as a known one but no mail.</summary>
     public bool SignUpOpen { get; set; }
 
+    /// <summary>The list of IP address ranges with their countries (DB-IP "IP to Country Lite", a CSV file, <c>.csv</c> or <c>.csv.gz</c>), read at start and again when the file changes. Empty: no address has a country (the IP signal is off).</summary>
+    public string IpCountryFile { get; set; } = string.Empty;
+
     /// <summary>How long a started sign-in waits for its code.</summary>
     public TimeSpan AttemptLifetime { get; set; } = TimeSpan.FromMinutes(10);
 

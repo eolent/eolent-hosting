@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using EolentHosting.Login.SignIn;
+using EolentHosting.Login.SignUp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,10 +24,64 @@ internal static partial class LoginEndpoints
         app.MapGet("/metrics", (HttpContext http, LoginMetrics metrics, IOptions<LoginOptions> options)
             => options.Value.MetricsPort != 0 && http.Connection.LocalPort != options.Value.MetricsPort ? Results.NotFound() : Results.Text(metrics.Render(), "text/plain; version=0.0.4"));
 
-        app.MapGet("/", (HttpContext http) => Html(Pages.Start(SignInContext.None)));
+        app.MapGet("/", (HttpContext http, IOptions<LoginOptions> options) => Html(Pages.Start(SignInContext.None, signUpOpen: options.Value.SignUpOpen)));
+
+        // Where a new person signs up. The facts and the checks come before the account is created and before any code is mailed.
+        app.MapGet("/signup", (IOptions<LoginOptions> options, LoginMetrics metrics) =>
+        {
+            if (!options.Value.SignUpOpen)
+            {
+                metrics.Refused(Refusal.SignUpClosed);
+                return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
+            }
+
+            return Html(Pages.SignUp());
+        });
+
+        app.MapPost("/signup", async (HttpContext http, SignInService service, SignUpService signUps, LoginMetrics metrics, IOptions<LoginOptions> options) =>
+        {
+            if (!SameOrigin(http, options.Value))
+            {
+                metrics.Refused(Refusal.BadOrigin);
+                return Html(Pages.Error("Not allowed", "This form must be sent from this page."), 403);
+            }
+
+            if (!options.Value.SignUpOpen)
+            {
+                metrics.Refused(Refusal.SignUpClosed);
+                return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
+            }
+
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var (facts, error) = SignUpFactsParser.Parse(form["name"], form["organisation"], form["individual"] == "yes", form["country"], form["region"]);
+            if (facts is null)
+            {
+                metrics.Refused(Refusal.BadFacts);
+                return Html(Pages.SignUp(FactsMessage(error), email: form["email"]), 400);
+            }
+
+            // The occupied regions of Ukraine are refused here, before anything is created.
+            if (facts.Country == "UA" && facts.Region is { } region && SignUpFactsParser.OccupiedRegions.Contains(region))
+            {
+                metrics.Refused(Refusal.BadFacts);
+                return Html(Pages.Error("We cannot provide the service here", "We cannot provide the service in or for the region you stated."), 403);
+            }
+
+            var ip = ClientAddress(http);
+            var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip));
+            var result = await service.StartAsync(form["email"], SignInContext.None, Network(http), http.RequestAborted, request);
+            if (result.NetworkLimited)
+            {
+                http.Response.Headers.RetryAfter = "300";
+                return Html(Pages.Error("Too many tries", "Please wait a few minutes and try again."), 429);
+            }
+
+            SetCookie(http, options.Value, result.AttemptId!);
+            return Results.Redirect("/code", permanent: false, preserveMethod: false);
+        });
 
         // ZITADEL sends the browser here with the id of its authorization request.
-        app.MapGet("/login", (HttpContext http, SignInService service, LoginMetrics metrics) =>
+        app.MapGet("/login", (HttpContext http, SignInService service, LoginMetrics metrics, IOptions<LoginOptions> options) =>
         {
             var id = http.Request.Query["authRequest"].ToString();
             if (!Id().IsMatch(id))
@@ -35,7 +90,7 @@ internal static partial class LoginEndpoints
                 return Html(Pages.Error("This sign-in cannot continue", "Go back to the application and start the sign-in again."), 400);
             }
 
-            return Html(Pages.Start(new SignInContext(ContextKind.AuthRequest, id)));
+            return Html(Pages.Start(new SignInContext(ContextKind.AuthRequest, id), signUpOpen: options.Value.SignUpOpen));
         });
 
         app.MapPost("/start", async (HttpContext http, SignInService service, LoginMetrics metrics, IOptions<LoginOptions> options) =>
@@ -104,7 +159,7 @@ internal static partial class LoginEndpoints
             return await VerifyAndFinishAsync(http, service, service.CodeForLink(attempt), options.Value);
         });
 
-        app.MapGet("/device", async (HttpContext http, SignInService service, LoginMetrics metrics) =>
+        app.MapGet("/device", async (HttpContext http, SignInService service, LoginMetrics metrics, IOptions<LoginOptions> options) =>
         {
             var userCode = http.Request.Query["user_code"].ToString();
             if (string.IsNullOrEmpty(userCode))
@@ -120,7 +175,7 @@ internal static partial class LoginEndpoints
 
             if (!service.IsConfirmedForDevice(Cookie(http), userCode))
             {
-                return Html(Pages.Start(new SignInContext(ContextKind.Device, userCode)));
+                return Html(Pages.Start(new SignInContext(ContextKind.Device, userCode), signUpOpen: options.Value.SignUpOpen));
             }
 
             var request = await service.PreviewDeviceAsync(userCode, http.RequestAborted);
@@ -178,6 +233,23 @@ internal static partial class LoginEndpoints
 
         ClearCookie(http, options);
         return finished.RedirectUrl is { } to && Uri.TryCreate(to, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? Results.Redirect(uri.AbsoluteUri) : Html(Pages.Done());
+    }
+
+    private static string FactsMessage(FactsError? error) => error switch
+    {
+        FactsError.Name => "Please enter your name.",
+        FactsError.Organisation => "Enter the organisation, or tick that you sign up as an individual (not both).",
+        FactsError.NoCountry => "Please choose the country.",
+        FactsError.BadCountry => "That country is not on the list.",
+        FactsError.BadRegion => "Please choose the region of Ukraine.",
+        _ => "Please check the form.",
+    };
+
+    // The address of the client as the proxy reports it (the whole address, for the record; the limits use Network).
+    private static IPAddress ClientAddress(HttpContext http)
+    {
+        var address = http.Connection.RemoteIpAddress ?? IPAddress.None;
+        return address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
     }
 
     private static SignInContext? ContextFrom(string? kind, string? value) => kind switch

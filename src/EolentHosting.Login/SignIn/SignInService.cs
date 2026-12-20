@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using EolentHosting.Login.SignUp;
 using EolentHosting.Login.Zitadel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -40,6 +41,7 @@ public sealed partial class SignInService
     private readonly LoginOptions _options;
     private readonly TimeProvider _time;
     private readonly ILogger<SignInService> _logger;
+    private readonly SignUpService? _signUps;
     private readonly byte[] _hashKey = RandomNumberGenerator.GetBytes(32);
     private readonly ConcurrentDictionary<string, Attempt> _attempts = new();
     private readonly ConcurrentDictionary<string, string> _byLink = new();
@@ -48,8 +50,9 @@ public sealed partial class SignInService
     private readonly SlidingLimiter _verifiesPerNetwork;
 
     /// <summary>Creates the service.</summary>
-    public SignInService(IZitadelApi zitadel, ICodeMailer mailer, LoginMetrics metrics, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignInService> logger)
+    public SignInService(IZitadelApi zitadel, ICodeMailer mailer, LoginMetrics metrics, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignInService> logger, SignUpService? signUps = null)
     {
+        _signUps = signUps;
         _zitadel = zitadel;
         _mailer = mailer;
         _metrics = metrics;
@@ -64,8 +67,8 @@ public sealed partial class SignInService
     /// <summary>The shortest time a start takes, whatever happens: a known address (calls to the provider) and an unknown one (none) cannot be told apart by the time.</summary>
     internal TimeSpan MinimumStartTime { get; set; } = TimeSpan.FromMilliseconds(600);
 
-    /// <summary>Starts a sign-in for an address: a session at the provider, a code, a mail. Whether the address is known, the limit is reached or the provider is down, the answer is the same attempt id and no hint.</summary>
-    public async Task<StartResult> StartAsync(string? rawEmail, SignInContext context, string network, CancellationToken cancellationToken)
+    /// <summary>Starts a sign-in for an address: a session at the provider, a code, a mail. Whether the address is known, the limit is reached or the provider is down, the answer is the same attempt id and no hint. A person is created only when <paramref name="signUp"/> (the sign-up form's facts) is given.</summary>
+    public async Task<StartResult> StartAsync(string? rawEmail, SignInContext context, string network, CancellationToken cancellationToken, SignUpRequest? signUp = null)
     {
         var clock = Stopwatch.StartNew();
         if (!_startsPerNetwork.TryAcquire(Hash("n:" + network)))
@@ -90,7 +93,7 @@ public sealed partial class SignInService
             {
                 try
                 {
-                    await PrepareAsync(attempt, email, cancellationToken);
+                    await PrepareAsync(attempt, email, signUp, cancellationToken);
                 }
                 catch (ZitadelUnavailableException)
                 {
@@ -294,18 +297,25 @@ public sealed partial class SignInService
         return email is { Length: > 3 and <= 254 } && Email.IsMatch(email) ? email : null;
     }
 
-    private async Task PrepareAsync(Attempt attempt, string email, CancellationToken cancellationToken)
+    private async Task PrepareAsync(Attempt attempt, string email, SignUpRequest? signUp, CancellationToken cancellationToken)
     {
         var session = await _zitadel.CreateSessionAsync(email, cancellationToken);
         var isNew = false;
         if (session is null)
         {
-            if (!_options.SignUpOpen || await _zitadel.CreatePersonAsync(email, cancellationToken) is null)
+            // A person is created only from the sign-up form (which has asked for the facts and passed the checks), and only while sign-up is open.
+            if (!_options.SignUpOpen || signUp is null || _signUps is null || await _zitadel.CreatePersonAsync(email, cancellationToken) is not { } created)
             {
                 return;
             }
 
             _metrics.SignUpStarted();
+            if (!await _signUps.RecordCreatedAsync(created, email, signUp, cancellationToken))
+            {
+                // An account without its facts gets no code from this attempt.
+                return;
+            }
+
             session = await _zitadel.CreateSessionAsync(email, cancellationToken);
             isNew = true;
             if (session is null)
