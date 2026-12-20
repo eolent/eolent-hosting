@@ -95,6 +95,28 @@ The `Dockerfile` sets `PGGSSENCMODE=disable`: without it the Alpine image crashe
 
 To go back to the previous code, check out the previous tag (`git checkout <previous tag>` in `app/`), set `APP_VERSION` in `.env` to that tag, and run `docker compose up -d --build` in `deploy/` (Compose builds from whatever is checked out, so a rollback that only changes `APP_VERSION` would build the new code under the old tag). **Migrations only go forward, and the old code then runs against the newer schema.** That is safe only if the migrations since that tag were **additive** (a new table, a new nullable column, a new index). If one of them dropped, renamed or changed what the old code reads or writes, the rolled-back host fails its requests: restore the backup you took before the upgrade (`restore.sh`) **with** the previous version instead, and accept that what was written since the backup is lost. `restore.sh` runs `migrate` with the image of the version that is checked out and tagged in `.env`, so do the checkout and set `APP_VERSION` first, then `docker compose build`, then `restore.sh`.
 
+### Which version runs, and what is pending
+
+Every build carries the commit it was made from: the host image has the label `org.opencontainers.image.revision` and its assembly's informational version ends in `+<commit>` (`deploy/compose.yaml` passes `SOURCE_REVISION`; by hand it says `unknown`), and the operator's build has a `VERSION` file. On the hosting server:
+
+```bash
+sudo eolent-hosting-status      # the Console and the operator: commit and date; the latest main; the commits pending; a failed one
+```
+
+It exits 0 when everything is up to date and 1 when commits are pending or a deployment failed.
+
+### Automatic upgrades (the hosting server)
+
+`deploy/auto-update/` installs a systemd timer that checks `main` every 5 minutes and deploys a new commit by itself, the Console (compose in `/srv/eolent-hosting/console`) and the operator (a self-contained build in `/opt/eolent-hosting/operator`, built in a container of the .NET SDK). The server pulls with a read-only **deploy key** (made by the installer; add its public half at GitHub, Settings, Deploy keys, no write access). Install once, from a copy of the folder:
+
+```bash
+sudo bash install.sh        # makes the key, clones to /srv/eolent-hosting/src, installs the timer, runs the first update
+```
+
+A new commit is deployed only when the **hosted applications are idle**: no deployment or operator task of an application is waiting or running in the Console, and the containers of the hosted applications (the Compose projects `eolent-<application>`) together use at most `MAX_APP_CPU` percent of one core (default 2). The load of the server itself does not count. Otherwise the run says why it waits (`journalctl -u eolent-hosting-update`) and the next run tries again. A commit that changes nothing a part is built from (documentation only) restarts nothing.
+
+An upgrade does: a backup (`backup.sh`, into `/var/backups/eolent-hosting`; a failed backup stops it; `BACKUP=0` skips it), the Console (`docker compose up -d --build`, wait up to 5 minutes for a healthy host), then the operator (build, stop, replace, start; the previous build is kept in `operator.prev`). A commit that fails is remembered and not tried again; the **code** goes back to the last good commit. Migrations only go forward and the data is never restored by the script: read the rollback paragraph above, and restore by hand when a migration broke the data. Settings are in `/etc/default/eolent-hosting-update` (`BRANCH`, `MAX_APP_CPU`, `BACKUP`, `HEALTH_WAIT`, the paths). Pause it with `sudo systemctl stop eolent-hosting-update.timer`.
+
 ## 7. Backups, and proof that they can be restored
 
 Run these in `deploy/` (with `bash`, because the files may not be executable after generation).
