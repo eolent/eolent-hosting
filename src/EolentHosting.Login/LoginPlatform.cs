@@ -39,7 +39,9 @@ public static class LoginPlatform
             modules.AddModule(new AuditModule());
             modules.AddModule(new SettingsModule());
             modules.AddModule(new JobsModule());
-            modules.AddModule(new MailModule());
+            // The relay's certificate comes from the server's own authority, which publishes no revocation list: Login:Mail:CheckCertificateRevocation=false switches the check off for it (chain, name and STARTTLS stay required).
+            var check = !bool.TryParse(configuration["Login:Mail:CheckCertificateRevocation"], out var parsed) || parsed;
+            modules.AddModule(new MailModule(new MailOptions { CheckCertificateRevocation = check }));
         });
         // The sign-in mail is a host message: the page has no tenants. The built-in tenant of a single deployment is what the platform needs to start.
         services.AddEolentTenancy(configuration.GetSection("Eolent:Tenancy"));
