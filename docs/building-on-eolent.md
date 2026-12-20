@@ -207,3 +207,8 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What Eolent gave for free:** the queue, the retries, the idempotency key, the address guard and the reason-code-only logging.
 - **Found while building:** a database made by `EnsureCreated` cannot be migrated; the page only migrates (`--migrate`).
 
+## Entry 27: the approval gate
+
+- **What:** `src/EolentHosting.LoginGate`, a second host: the identity provider's request target before the two approval calls. It verifies the call's signature, reads the session back with a read-only key and refuses without a confirmed e-mail code (or a staff external sign-in). Tried against a real provider: a device approved by the page after a code passes, and a device approved with a session that has only the user check is refused by the provider (`Execution failed`) and gets no token.
+- **Where it differs from the usual shape:** it is not an Eolent application (no modules, no database); it is a lock, kept small enough to read in one sitting, and it shares no code with the page on purpose.
+

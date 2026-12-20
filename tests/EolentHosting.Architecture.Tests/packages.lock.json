@@ -1133,6 +1133,9 @@
           "Eolent.Settings": "[0.2.0-alpha.13, )"
         }
       },
+      "eolenthosting.logingate": {
+        "type": "Project"
+      },
       "eolenthosting.operator": {
         "type": "Project",
         "dependencies": {
