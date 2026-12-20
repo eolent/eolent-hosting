@@ -122,6 +122,11 @@ public sealed class GateTests
         _reader.Person = new PersonFacts("anna@company.test", false);
         Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
 
+        // The company's provider is not the person's only link (the intent could have come from the other one): the reader reports not linked.
+        // An address the provider does not mark verified.
+        _reader.Person = new PersonFacts("anna@company.test", true, false);
+        Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
+
         // An address in a foreign domain, even through the right provider.
         _reader.Person = new PersonFacts("anna@evil.test", true);
         Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
@@ -206,6 +211,17 @@ public sealed class GateTests
         }
 
         return await http.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task Over_http_a_body_over_the_cap_is_refused_while_it_is_read()
+    {
+        var (app, http) = await HostAsync();
+        await using var _ = app;
+        var body = new string('a', 300 * 1024);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(http, body, Sign(body, "signing", _time.Now))).StatusCode);
+        Assert.Equal(0, _reader.Reads);
     }
 
     [Fact]

@@ -15,13 +15,13 @@ internal interface ISessionReader
     /// <summary>The session with its token; null when it does not exist or the token is wrong.</summary>
     Task<SessionFacts?> GetSessionAsync(string sessionId, string sessionToken, CancellationToken cancellationToken);
 
-    /// <summary>The person's address and whether they are linked to the external provider with this id.</summary>
+    /// <summary>The person's address, whether the provider marks it verified, and whether the external provider with this id is the only one they are linked to.</summary>
     Task<PersonFacts?> GetPersonAsync(string userId, string idpId, CancellationToken cancellationToken);
 }
 
 internal sealed record SessionFacts(string? UserId, DateTimeOffset? OtpEmailVerifiedAt, DateTimeOffset? IntentVerifiedAt, DateTimeOffset? ExpiresAt);
 
-internal sealed record PersonFacts(string? Email, bool LinkedToIdp);
+internal sealed record PersonFacts(string? Email, bool LinkedToIdp, bool EmailVerified = true);
 
 /// <summary>The identity provider could not be asked.</summary>
 internal sealed class ReaderUnavailableException : Exception
@@ -133,7 +133,7 @@ internal sealed partial class ApprovalGate(ISessionReader reader, IOptions<GateO
 
             var person = await reader.GetPersonAsync(facts.UserId, o.StaffIdpId, cancellationToken);
             var domain = person?.Email is { } email && email.Contains('@', StringComparison.Ordinal) ? email[(email.LastIndexOf('@') + 1)..] : null;
-            return person is { LinkedToIdp: true } && domain is not null && o.StaffDomains.Any(d => string.Equals(d, domain, StringComparison.OrdinalIgnoreCase))
+            return person is { LinkedToIdp: true, EmailVerified: true } && domain is not null && o.StaffDomains.Any(d => string.Equals(d, domain, StringComparison.OrdinalIgnoreCase))
                 ? Allow()
                 : Refuse(GateRefusal.ExternalNotAllowed);
         }
