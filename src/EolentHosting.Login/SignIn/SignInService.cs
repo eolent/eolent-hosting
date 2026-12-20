@@ -114,8 +114,9 @@ public sealed partial class SignInService
     /// <summary>The context of this browser's attempt, when it has one.</summary>
     public SignInContext? ContextOf(string? attemptId) => Find(attemptId)?.Context;
 
-    /// <summary>Whether this browser's attempt has a confirmed code and is not used or too old (the device page asks).</summary>
-    public bool IsConfirmed(string? attemptId) => Find(attemptId) is { Consumed: false, Dead: false, VerifiedAt: { } at } && _time.GetUtcNow() - at <= _options.VerifiedLifetime;
+    /// <summary>Whether this browser's attempt was started for this device code, has a confirmed code and is not used or too old (the device page asks).</summary>
+    public bool IsConfirmedForDevice(string? attemptId, string userCode)
+        => Find(attemptId) is { Consumed: false, Dead: false, VerifiedAt: { } at, Context: { Kind: ContextKind.Device } context } && context.Value == userCode && _time.GetUtcNow() - at <= _options.VerifiedLifetime;
 
     /// <summary>Whether the link token belongs to the attempt of this browser. A link opened in another browser, or after the attempt ended, answers false and is counted.</summary>
     public bool LinkBelongsTo(string? linkToken, string? attemptId)
@@ -242,6 +243,12 @@ public sealed partial class SignInService
         await attempt.Gate.WaitAsync(cancellationToken);
         try
         {
+            // A confirmed sign-in approves the device code it was started for, and no other.
+            if (attempt.Context is not { Kind: ContextKind.Device } context || context.Value != userCode)
+            {
+                return Refused(Refusal.BadContext);
+            }
+
             if (await RequireConfirmedAsync(attempt, cancellationToken) is { } refusal)
             {
                 return refusal;
@@ -255,6 +262,8 @@ public sealed partial class SignInService
 
             if (!approve)
             {
+                // A decision is final: a denied sign-in cannot approve afterwards.
+                attempt.TryConsume();
                 return await _zitadel.DenyDeviceAsync(request.Id, cancellationToken) ? SignInResult.Success() : Refused(Refusal.BadContext);
             }
 

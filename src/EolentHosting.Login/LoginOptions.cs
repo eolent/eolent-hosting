@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace EolentHosting.Login;
 
@@ -26,6 +25,9 @@ public sealed class LoginOptions
 
     /// <summary>True when the page sits behind one reverse proxy that sets <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> (the client's network for the limits).</summary>
     public bool BehindProxy { get; set; }
+
+    /// <summary>The port that serves <c>/metrics</c> (and only it is served there); 0 serves it on every port. Set it, and listen on it on the internal network only (<c>ASPNETCORE_URLS</c> lists both ports).</summary>
+    public int MetricsPort { get; set; }
 
     /// <summary>True when a new address may create a person (open sign-up). Off until sign-up opens; then an unknown address gets the same answer as a known one but no mail.</summary>
     public bool SignUpOpen { get; set; }
@@ -56,12 +58,6 @@ public sealed class LoginOptions
 
     /// <summary>The window of the per-network limits.</summary>
     public TimeSpan NetworkWindow { get; set; } = TimeSpan.FromMinutes(10);
-
-    /// <summary>The identity provider tenant (Entra tenant id) whose people may sign in as staff.</summary>
-    public string StaffTenantId { get; set; } = string.Empty;
-
-    /// <summary>The e-mail domains of the company; a staff user needs an address in one of them.</summary>
-    public List<string> StaffDomains { get; set; } = [];
 
     /// <summary>How the sign-in mail is sent (given to the mail module as its settings at startup).</summary>
     public LoginMailOptions Mail { get; set; } = new();

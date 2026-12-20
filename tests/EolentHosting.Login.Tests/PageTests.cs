@@ -198,6 +198,18 @@ public sealed class PageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_metrics_are_served_only_on_the_metrics_port_when_one_is_set()
+    {
+        // The test server reports no local port (0), so with a port set the public side answers 404.
+        var options = _app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginOptions>>().Value;
+        options.MetricsPort = 9100;
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Browser().GetAsync("/metrics")).StatusCode);
+        options.MetricsPort = 0;
+        Assert.Equal(HttpStatusCode.OK, (await Browser().GetAsync("/metrics")).StatusCode);
+    }
+
+    [Fact]
     public async Task The_device_page_asks_for_a_sign_in_first_and_then_for_the_approval()
     {
         _zitadel.AddUser("alice@example.test");

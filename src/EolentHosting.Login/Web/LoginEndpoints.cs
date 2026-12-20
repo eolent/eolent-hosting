@@ -19,7 +19,9 @@ internal static partial class LoginEndpoints
     public static void MapLogin(this IEndpointRouteBuilder app)
     {
         app.MapGet("/healthz", () => Results.Text("ok"));
-        app.MapGet("/metrics", (LoginMetrics metrics) => Results.Text(metrics.Render(), "text/plain; version=0.0.4"));
+        // The counters are for the scrape only: with Login:MetricsPort set they answer on that port and nowhere else (404 on the public one), so a proxy mistake cannot publish them.
+        app.MapGet("/metrics", (HttpContext http, LoginMetrics metrics, IOptions<LoginOptions> options)
+            => options.Value.MetricsPort != 0 && http.Connection.LocalPort != options.Value.MetricsPort ? Results.NotFound() : Results.Text(metrics.Render(), "text/plain; version=0.0.4"));
 
         app.MapGet("/", (HttpContext http) => Html(Pages.Start(SignInContext.None)));
 
@@ -116,7 +118,7 @@ internal static partial class LoginEndpoints
                 return Html(Pages.Error("Unknown code", "That code is not valid. Check what the command line shows."), 400);
             }
 
-            if (!service.IsConfirmed(Cookie(http)))
+            if (!service.IsConfirmedForDevice(Cookie(http), userCode))
             {
                 return Html(Pages.Start(new SignInContext(ContextKind.Device, userCode)));
             }
