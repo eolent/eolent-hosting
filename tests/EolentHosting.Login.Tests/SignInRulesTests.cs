@@ -358,7 +358,10 @@ public sealed class SignInRulesTests
         Assert.Empty(_zitadel.Approved);
 
         Assert.True((await service.VerifyAsync(attempt, _mailer.Sent.Single().Code, Net, default)).Ok);
-        Assert.True(service.IsConfirmed(attempt));
+        Assert.True(service.IsConfirmedForDevice(attempt, "ABCD-EFGH"));
+        Assert.False(service.IsConfirmedForDevice(attempt, "WXYZ-WXYZ"));
+        _zitadel.DeviceCodes.Add("WXYZ-WXYZ");
+        Assert.Equal(Refusal.BadContext, (await service.DecideDeviceAsync(attempt, "WXYZ-WXYZ", true, default)).Reason);
         Assert.True((await service.DecideDeviceAsync(attempt, "ABCD-EFGH", true, default)).Ok);
         Assert.Equal(["d-ABCD-EFGH"], _zitadel.Approved);
         Assert.Equal(1, _metrics.Value("logins_total{kind=\"device\"}"));
@@ -376,6 +379,20 @@ public sealed class SignInRulesTests
         Assert.Equal(Refusal.BadContext, (await service.DecideDeviceAsync(attempt, "ZZZZ-ZZZZ", true, default)).Reason);
         _zitadel.ReadBackOverride = id => new SessionState(id, _zitadel.UserId(Alice), null, null, null);
         Assert.Equal(Refusal.NoCodeInSession, (await service.DecideDeviceAsync(attempt, "ABCD-EFGH", true, default)).Reason);
+        Assert.Empty(_zitadel.Approved);
+    }
+
+    [Fact]
+    public async Task A_denied_device_cannot_be_approved_afterwards()
+    {
+        _zitadel.AddUser(Alice);
+        _zitadel.DeviceCodes.Add("ABCD-EFGH");
+        var (service, attempt) = await StartedAsync(context: new SignInContext(ContextKind.Device, "ABCD-EFGH"));
+        Assert.True((await service.VerifyAsync(attempt, _mailer.Sent.Single().Code, Net, default)).Ok);
+
+        Assert.True((await service.DecideDeviceAsync(attempt, "ABCD-EFGH", false, default)).Ok);
+
+        Assert.Equal(Refusal.Used, (await service.DecideDeviceAsync(attempt, "ABCD-EFGH", true, default)).Reason);
         Assert.Empty(_zitadel.Approved);
     }
 }
