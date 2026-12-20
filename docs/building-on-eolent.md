@@ -224,3 +224,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** a blocked list (an installation setting, a JSON file the page re-reads), applied at sign-up by the stated country, the occupied Ukrainian regions and, second, the country of the IP address; a plain refusal that is counted and recorded; and a recheck of every existing account when the list changes, which holds a match fully (no sign-in).
 - **Where it differs from the usual shape:** the page fails closed: without a readable list, sign-up is closed. The recheck is a background service of the page, not a job of the jobs module, because its state is one record (the list version last applied).
 - **Found while building:** records written in the same instant cannot be ordered by time; the version of the list inside the record is what is compared, not the order.
+
+## Entry 30: the sign-up gate, part 3: terms and the two statements
+
+- **What:** terms of service from a file (none in force while it is empty), two statements confirmed one by one, stored with their exact text, the answers, the time, address, country and identity; asked again at the next sign-in when the terms, the wording or the blocked list change, and for accounts that have no facts.
+- **Where it differs from the usual shape:** the acceptance is a step between the confirmed code and the end of the sign-in, inside the sign-in service, so the browser sign-in and the device approval both wait for it; the address of the person is kept in memory for the life of the attempt (it was not before) because the record of the acceptance names it.
+- **Found while building:** the statements name the blocked list, so a change of the list has to ask the statements again; that is why the statements' version includes the list's version.

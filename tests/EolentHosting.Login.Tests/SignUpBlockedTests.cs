@@ -33,11 +33,11 @@ public sealed class SignUpBlockedTests
 
     public SignUpBlockedTests() => _store = new InMemorySignUpStore(_zitadel.Time);
 
-    private SignUpService SignUps() => new(_store, _store, new FixedIpCountry(_ipCountry), _blocked, Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance);
+    private SignUpService SignUps() => new(_store, _store, new FixedIpCountry(_ipCountry), _blocked, new FixedTerms(FixedTerms.Document), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance);
 
     private SignInService Service() => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, SignUps()) { MinimumStartTime = TimeSpan.Zero };
 
-    private static SignUpRequest Request(string country, string? region = null, string? ipCountry = "DE") => new(new SignUpFacts("Eva", "Acme", country, region), IPAddress.Parse(Net), ipCountry);
+    private static SignUpRequest Request(string country, string? region = null, string? ipCountry = "DE") => new(new SignUpFacts("Eva", "Acme", country, region), IPAddress.Parse(Net), ipCountry, new Ticks(true, true, true));
 
     [Fact]
     public void A_list_file_is_read_and_a_typo_or_a_broken_file_gives_no_list()
@@ -177,9 +177,12 @@ public sealed class SignUpBlockedTests
         Assert.False(done.Ok);
         Assert.Equal(Refusal.Held, done.Reason);
 
-        // The other account signs in.
+        // The other account is not held. The list changed, so the statements (which name the list) are asked again before it signs in.
         var other = (await service.StartAsync("li@example.test", SignInContext.None, Net, default)).AttemptId!;
         Assert.True((await service.VerifyAsync(other, _mailer.Sent.Last().Code, Net, default)).Ok);
+        Assert.Equal(Pending.Statements, service.PendingFor(other));
+        Assert.Equal(Refusal.AcceptancePending, (await service.CompleteAsync(other, default)).Reason);
+        Assert.Equal(AcceptOutcome.Accepted, (await service.AcceptAsync(other, null, new Ticks(false, true, true), IPAddress.Parse(Net), "DE", default)).Outcome);
         Assert.True((await service.CompleteAsync(other, default)).Ok);
     }
 }
@@ -191,14 +194,16 @@ public sealed class SignUpBlockedPageTests : IAsyncLifetime
     private readonly FakeZitadel _zitadel = new();
     private readonly FakeMailer _mailer = new();
     private readonly string _file = Path.Combine(Path.GetTempPath(), "blocked-" + Guid.NewGuid().ToString("N") + ".json");
+    private readonly string _terms = Path.Combine(Path.GetTempPath(), "terms-" + Guid.NewGuid().ToString("N") + ".txt");
     private WebApplication _app = null!;
 
     public async Task InitializeAsync()
     {
         File.WriteAllText(_file, "{\"countries\":[\"RU\",\"CN\"],\"regions\":[\"crimea\"]}");
+        File.WriteAllText(_terms, "The build-stage terms.");
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = "true", ["Login:BlockedCountriesFile"] = _file, ["Login:ContactAddress"] = "hello@example.test" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = "true", ["Login:BlockedCountriesFile"] = _file, ["Login:ContactAddress"] = "hello@example.test", ["Login:TermsFile"] = _terms });
         builder.Services.AddLoginPage(builder.Configuration);
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);
@@ -213,11 +218,12 @@ public sealed class SignUpBlockedPageTests : IAsyncLifetime
     {
         await _app.DisposeAsync();
         File.Delete(_file);
+        File.Delete(_terms);
     }
 
     private async Task<HttpResponseMessage> PostAsync(string country, string? region = null)
     {
-        var form = new Dictionary<string, string> { ["email"] = "eva@example.test", ["name"] = "Eva", ["organisation"] = "Acme", ["country"] = country };
+        var form = new Dictionary<string, string> { ["email"] = "eva@example.test", ["name"] = "Eva", ["organisation"] = "Acme", ["country"] = country, ["terms"] = "yes", ["s1"] = "yes", ["s2"] = "yes" };
         if (region is not null)
         {
             form["region"] = region;

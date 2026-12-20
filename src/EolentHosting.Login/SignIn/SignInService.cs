@@ -290,6 +290,56 @@ public sealed partial class SignInService
         }
     }
 
+    /// <summary>What this browser's confirmed sign-in still has to accept; <see cref="Pending.None"/> when nothing, or when there is no confirmed sign-in.</summary>
+    public Pending PendingFor(string? attemptId) => Find(attemptId) is { Consumed: false, Dead: false, VerifiedAt: not null } a ? a.Pending : Pending.None;
+
+    /// <summary>Whether this browser's sign-in is confirmed (the acceptance page shows only then).</summary>
+    public bool IsConfirmed(string? attemptId) => Find(attemptId) is { Consumed: false, Dead: false, VerifiedAt: not null } a && _time.GetUtcNow() - a.VerifiedAt <= _options.VerifiedLifetime;
+
+    /// <summary>
+    /// Keeps what the person ticked (and the facts, when the account has none) for a confirmed sign-in, and lifts the pending step. Only a confirmed sign-in of this browser can do it. A form that is not complete is refused and can be sent again.
+    /// </summary>
+    public async Task<(SignInResult Result, AcceptOutcome Outcome)> AcceptAsync(string? attemptId, SignUpFacts? facts, Ticks ticks, System.Net.IPAddress ip, string? ipCountry, CancellationToken cancellationToken)
+    {
+        var attempt = Find(attemptId);
+        if (attempt is null || _signUps is null)
+        {
+            _metrics.Refused(Refusal.NoAttempt);
+            return (SignInResult.Refuse(Refusal.NoAttempt), AcceptOutcome.Incomplete);
+        }
+
+        await attempt.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (attempt.Consumed || attempt.Dead || attempt.VerifiedAt is not { } at || attempt.ExpectedUserId is null || attempt.Email is null || _time.GetUtcNow() - at > _options.VerifiedLifetime)
+            {
+                return (Refused(Refusal.NoCodeInSession), AcceptOutcome.Incomplete);
+            }
+
+            if (attempt.Pending == Pending.None)
+            {
+                return (SignInResult.Success(), AcceptOutcome.Accepted);
+            }
+
+            var outcome = await _signUps.AcceptAsync(attempt.ExpectedUserId, attempt.Email, attempt.Pending, facts, ticks, ip, ipCountry, cancellationToken);
+            switch (outcome)
+            {
+                case AcceptOutcome.Accepted or AcceptOutcome.NothingToAccept:
+                    attempt.Pending = Pending.None;
+                    return (SignInResult.Success(), outcome);
+                case AcceptOutcome.Held:
+                    attempt.Pending = Pending.None;
+                    return (SignInResult.Success(), outcome);
+                default:
+                    return (Refused(Refusal.NotAccepted, canRetry: true), outcome);
+            }
+        }
+        finally
+        {
+            attempt.Gate.Release();
+        }
+    }
+
     /// <summary>The address in its one form (trimmed, lower case), or null when it cannot be an address.</summary>
     internal static string? Normalize(string? raw)
     {
@@ -341,6 +391,7 @@ public sealed partial class SignInService
         attempt.SessionId = session.SessionId;
         attempt.SessionToken = challenge.SessionToken;
         attempt.ExpectedUserId = userId;
+        attempt.Email = email;
         attempt.IsNewPerson = isNew;
         var code = challenge.Code;
         attempt.Code = code;
@@ -398,6 +449,7 @@ public sealed partial class SignInService
         attempt.SessionToken = token;
         attempt.VerifiedAt = _time.GetUtcNow();
         attempt.Code = null;
+        attempt.Pending = _signUps is null ? Pending.None : await _signUps.NeededAsync(attempt.ExpectedUserId!, cancellationToken);
         if (attempt.IsNewPerson)
         {
             attempt.IsNewPerson = false;
@@ -432,7 +484,13 @@ public sealed partial class SignInService
         }
 
         // A held account does not get in: whatever it would do afterwards waits for a person's decision.
-        return _signUps is not null && attempt.ExpectedUserId is { } userId && await _signUps.IsHeldFullyAsync(userId, cancellationToken) ? Refused(Refusal.Held) : null;
+        if (_signUps is not null && attempt.ExpectedUserId is { } userId && await _signUps.IsHeldFullyAsync(userId, cancellationToken))
+        {
+            return Refused(Refusal.Held);
+        }
+
+        // Whatever the person still has to accept (terms, statements, facts) comes first, on our own page in a browser.
+        return attempt.Pending != Pending.None ? Refused(Refusal.AcceptancePending) : null;
     }
 
     private async Task<Refusal?> ReadBackAsync(Attempt attempt, string token, CancellationToken cancellationToken)

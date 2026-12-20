@@ -44,9 +44,19 @@ At sign-up the stated country is checked, for Ukraine the stated region (the occ
 
 **When the list changes**, a background pass (at start and once a minute) applies it to every account's stated country and region: a match is **held fully** at once (`signup_records.Hold` = `Full`, reason `blocked_country`, a `held` record), because a stated country is a fact, not a similarity. A fully held account can sign in neither in the browser nor on the command line (the page refuses at the end, after the code, and tells the person that the account is on hold); only a person lifts a hold. Stopping the applications of a held account and blocking its deployments is for the console and the operator, which read the hold from this table (not built yet; see the plan of the gate).
 
+### Terms and the two statements
+
+`Login__TermsFile` is a text file with the terms of service. **An empty or missing file means no terms are in force**: sign-up stays closed and nobody is asked to accept anything. The text goes live only when somebody puts content in the file. `/terms` shows it (escaped). The version stored is `Login__TermsVersion` (a name such as `build-stage`) plus a fingerprint of the text, so any change of the text is a new version.
+
+The sign-up form (and, for a person who signs in, the acceptance page) shows the terms as a link with a box, and **two statements as separate boxes that are not ticked in advance**: the first (no sanctions list, not owned or controlled by a listed person) and the second (not established in, and no use in or for, the countries of the blocked list, which the statement names, with the occupied regions of Ukraine). The version of the statements is the wording version and the version of the list, so a change of the list asks again. A sign-up without every box ticked is refused and creates nobody.
+
+Each acceptance is a record that is not changed afterwards: the exact texts (with the list), the answers, the time, the IP address and its country, the verified e-mail address, and the identity (`Login__Issuer` and the user id, which is the subject), and the account row notes the accepted versions. **Only the person can confirm:** the boxes are on the page's own HTML forms (`/signup`, `/accept`) and nowhere else; no route takes them as API fields. The device approval of the command line goes through the same page (the sign-in is not finished until the acceptance page is done), so an agent that starts `eolent login` waits for the person at this page.
+
+**At sign-in** a person is sent to `/accept` after the code when the account has no facts (an account made before the gate), or the terms or the statements are a version the person has not accepted: the browser cannot finish the sign-in, and a device approval cannot be given, until it is done. A held account is refused first.
+
 ## Settings
 
-Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), `BlockedCountriesFile` and `ContactAddress`, the lifetimes and limits above.
+Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), `BlockedCountriesFile`, `ContactAddress`, `TermsFile`, `TermsVersion` and `Issuer`, the lifetimes and limits above.
 
 ## The mail
 
@@ -61,7 +71,7 @@ The code and the link are queued through the kernel's mail module (`IMailSender.
 | `signups_started_total` | a new person was created |
 | `signups_completed_total` | a new person's first code was confirmed |
 | `logins_total{kind="code"\|"device"\|"staff"}` | a sign-in was finished (browser, command line, staff) |
-| `refused_total{reason=...}` | something was refused: `bad_facts` (the sign-up form's facts), `signup_closed`, `blocked_country`, `blocked_ip`, `held`, `missing_code`, `wrong_code`, `used`, `expired`, `foreign_session`, `no_code_in_session`, `too_many_tries`, `no_attempt`, `foreign_browser`, `rate_address`, `rate_network`, `bad_context`, `bad_origin`, `upstream`, `staff_rule` |
+| `refused_total{reason=...}` | something was refused: `bad_facts` (the sign-up form's facts), `signup_closed`, `blocked_country`, `blocked_ip`, `held`, `not_accepted`, `acceptance_pending`, `missing_code`, `wrong_code`, `used`, `expired`, `foreign_session`, `no_code_in_session`, `too_many_tries`, `no_attempt`, `foreign_browser`, `rate_address`, `rate_network`, `bad_context`, `bad_origin`, `upstream`, `staff_rule` |
 | `mail_queue_failed_total` | the page could not queue the mail (failures after queueing are the mail module's, in its own table and logs) |
 | `upstream_errors_total` | the identity provider did not answer |
 

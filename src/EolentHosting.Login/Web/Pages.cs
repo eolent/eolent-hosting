@@ -1,3 +1,4 @@
+using System;
 using System.Net;
 using System.Text;
 using EolentHosting.Login.SignUp;
@@ -21,7 +22,43 @@ internal static class Pages
             {(signUpOpen ? "<p class=\"small\">New here? <a href=\"/signup\">Create an account</a></p>" : string.Empty)}
             """);
 
-    public static string SignUp(string? notice = null, SignUpFacts? facts = null, string? email = null)
+    public static string Terms(string text)
+        => Layout("Terms of service", $"<h1>Terms of service</h1><pre class=\"terms\">{Enc(text)}</pre><p><a href=\"/signup\">Back to the sign-up</a></p>");
+
+    public static string Accept(AcceptanceTexts texts, Pending pending, string? notice = null, SignUpFacts? facts = null)
+    {
+        var form = new StringBuilder("<form method=\"post\" action=\"/accept\">");
+        if (pending.HasFlag(Pending.Facts))
+        {
+            form.Append("<p>We need a few facts about your account before you continue.</p>").Append(FactsFields(facts));
+        }
+
+        form.Append(AcceptanceFields(texts, pending)).Append("<button type=\"submit\">Continue</button></form>");
+        return Layout("Before you continue", $"<h1>Before you continue</h1>{Notice(notice)}{form}");
+    }
+
+    public static string Held()
+        => Layout("Account on hold", "<h1>Account on hold</h1><p>This account is on hold while we review it. We will write to you.</p>");
+
+    // The terms (a link and a box) and the two statements, each a box that is not ticked in advance.
+    private static string AcceptanceFields(AcceptanceTexts texts, Pending pending)
+    {
+        var fields = new StringBuilder();
+        if (pending.HasFlag(Pending.Terms))
+        {
+            fields.Append(FormattableString.Invariant($"<label class=\"check\"><input type=\"checkbox\" name=\"terms\" value=\"yes\"> I accept the <a href=\"/terms\">terms of service</a> (version {Enc(texts.Terms.Version)}).</label>"));
+        }
+
+        if (pending.HasFlag(Pending.Statements))
+        {
+            fields.Append(FormattableString.Invariant($"<label class=\"check\"><input type=\"checkbox\" name=\"s1\" value=\"yes\"> {Enc(texts.Statement1)}</label>"));
+            fields.Append(FormattableString.Invariant($"<label class=\"check\"><input type=\"checkbox\" name=\"s2\" value=\"yes\"> {Enc(texts.Statement2)}</label>"));
+        }
+
+        return fields.ToString();
+    }
+
+    private static string FactsFields(SignUpFacts? facts)
     {
         var countries = new StringBuilder("<option value=\"\">Choose the country</option>");
         foreach (var (code, name) in Countries.All)
@@ -35,17 +72,25 @@ internal static class Pages
             regions.Append("<option value=\"").Append(key).Append('"').Append(facts?.Region == key ? " selected" : string.Empty).Append('>').Append(Enc(label)).Append("</option>");
         }
 
+        return $"""
+              <label>Your name<br><input name="name" autocomplete="name" required maxlength="{SignUpFactsParser.MaxLength}" value="{Enc(facts?.Name)}"></label>
+              <label>Organisation<br><input name="organisation" autocomplete="organization" maxlength="{SignUpFactsParser.MaxLength}" value="{Enc(facts?.Organisation)}"></label>
+              <label class="check"><input type="checkbox" name="individual" value="yes"{(facts is { Organisation: null } ? " checked" : string.Empty)}> I sign up as an individual, not for an organisation</label>
+              <label>Country of the organisation (of you, as an individual)<br><select name="country" required>{countries}</select></label>
+              <label>If the country is Ukraine: region<br><select name="region">{regions}</select></label>
+            """;
+    }
+
+    public static string SignUp(AcceptanceTexts texts, string? notice = null, SignUpFacts? facts = null, string? email = null)
+    {
         return Layout("Create an account", $"""
             <h1>Create an account</h1>
             {Notice(notice)}
             <p>We send a code and a link to your e-mail address; no password is needed. We ask where the organisation is established because we cannot provide the service in some countries.</p>
             <form method="post" action="/signup">
               <label>E-mail address<br><input type="email" name="email" autocomplete="email" required maxlength="254" value="{Enc(email)}"></label>
-              <label>Your name<br><input name="name" autocomplete="name" required maxlength="{SignUpFactsParser.MaxLength}" value="{Enc(facts?.Name)}"></label>
-              <label>Organisation<br><input name="organisation" autocomplete="organization" maxlength="{SignUpFactsParser.MaxLength}" value="{Enc(facts?.Organisation)}"></label>
-              <label class="check"><input type="checkbox" name="individual" value="yes"{(facts is { Organisation: null } ? " checked" : string.Empty)}> I sign up as an individual, not for an organisation</label>
-              <label>Country of the organisation (of you, as an individual)<br><select name="country" required>{countries}</select></label>
-              <label>If the country is Ukraine: region<br><select name="region">{regions}</select></label>
+              {FactsFields(facts)}
+              {AcceptanceFields(texts, Pending.Terms | Pending.Statements)}
               <button type="submit">Send the code</button>
             </form>
             <p class="small">IP geolocation data by <a href="https://db-ip.com">DB-IP</a>. <a href="/">Sign in instead</a></p>
@@ -130,7 +175,7 @@ internal static class Pages
         var page = new StringBuilder();
         page.Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\">")
             .Append("<title>").Append(Enc(title)).Append("</title>")
-            .Append("<style>body{font:16px system-ui,sans-serif;max-width:26rem;margin:4rem auto;padding:0 1rem;color:#1b1b1b}input,select{width:100%;padding:.6rem;margin:.3rem 0 1rem;box-sizing:border-box}label.check{display:block;margin-bottom:1rem}label.check input{width:auto;margin:0 .4rem 0 0}button{padding:.6rem 1.2rem;margin-right:.5rem}.notice{background:#eef;padding:.6rem}.small{font-size:.85rem;color:#555}</style>")
+            .Append("<style>body{font:16px system-ui,sans-serif;max-width:26rem;margin:4rem auto;padding:0 1rem;color:#1b1b1b}input,select{width:100%;padding:.6rem;margin:.3rem 0 1rem;box-sizing:border-box}label.check{display:block;margin-bottom:1rem}pre.terms{white-space:pre-wrap;font:inherit}label.check input{width:auto;margin:0 .4rem 0 0}button{padding:.6rem 1.2rem;margin-right:.5rem}.notice{background:#eef;padding:.6rem}.small{font-size:.85rem;color:#555}</style>")
             .Append("</head><body>").Append(body).Append("</body></html>");
         return page.ToString();
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -25,6 +26,14 @@ internal sealed class FixedIpCountry(string? country) : IIpCountryLookup
     public string? CountryOf(IPAddress address) => country;
 }
 
+/// <summary>Terms in force (or none) that the tests set.</summary>
+internal sealed class FixedTerms(TermsDocument? terms = null) : ITermsSource
+{
+    public static TermsDocument Document { get; } = new("The build-stage terms.", "build-stage-1");
+
+    public TermsDocument? Current { get; set; } = terms;
+}
+
 /// <summary>A blocked list the tests set.</summary>
 internal sealed class FixedBlocked(BlockedList? list = null) : IBlockedCountries
 {
@@ -45,7 +54,7 @@ public sealed class SignUpTests
     public SignUpTests() => _store = new InMemorySignUpStore(_zitadel.Time);
 
     private SignInService Service()
-        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(_store, _store, new FixedIpCountry("DE"), new FixedBlocked(), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(_store, _store, new FixedIpCountry("DE"), new FixedBlocked(), new FixedTerms(FixedTerms.Document), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
 
     [Fact]
     public void Facts_need_a_name_an_organisation_or_individual_and_a_country_on_the_list()
@@ -133,7 +142,7 @@ public sealed class SignUpTests
     public async Task A_new_account_keeps_the_facts_and_the_sign_up_address_with_its_country()
     {
         var facts = new SignUpFacts("Eva Nováková", "Acme s.r.o.", "CZ", null);
-        var started = await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(facts, IPAddress.Parse(Net), "DE"));
+        var started = await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(facts, IPAddress.Parse(Net), "DE", new Ticks(true, true, true)));
 
         Assert.NotNull(started.AttemptId);
         var record = Assert.Single(_store.Records);
@@ -141,8 +150,9 @@ public sealed class SignUpTests
         Assert.Equal("eva@example.test", record.Email);
         Assert.Equal(("Eva Nováková", "Acme s.r.o.", "CZ"), (record.Name, record.Organisation, record.Country));
         Assert.Equal((Net, "DE"), (record.SignUpIp, record.IpCountry));
-        var entry = Assert.Single(_store.Log);
-        Assert.Equal(("signup", record.UserId), (entry.Kind, entry.UserId));
+        Assert.Equal(["acceptance", "signup"], _store.Log.Select(static e => e.Kind));
+        Assert.All(_store.Log, e => Assert.Equal(record.UserId, e.UserId));
+        Assert.Equal((FixedTerms.Document.Version, true), (record.TermsVersion, record.StatementsVersion is not null));
     }
 
     [Fact]
@@ -151,7 +161,7 @@ public sealed class SignUpTests
         _zitadel.AddUser("eva@example.test");
         var facts = new SignUpFacts("Someone Else", null, "FR", null);
 
-        var started = await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(facts, IPAddress.Parse(Net), null));
+        var started = await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(facts, IPAddress.Parse(Net), null, new Ticks(true, true, true)));
 
         Assert.NotNull(started.AttemptId);
         Assert.Single(_mailer.Sent);
@@ -175,7 +185,7 @@ public sealed class SignUpTests
     public async Task No_account_is_created_while_sign_up_is_closed_even_with_the_facts()
     {
         _options.SignUpOpen = false;
-        await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(new SignUpFacts("Eva", null, "CZ", null), IPAddress.Parse(Net), null));
+        await Service().StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(new SignUpFacts("Eva", null, "CZ", null), IPAddress.Parse(Net), null, new Ticks(true, true, true)));
 
         Assert.False(_zitadel.HasUser("eva@example.test"));
         Assert.Empty(_store.Records);
@@ -189,6 +199,14 @@ public sealed class SignUpPageTests : IAsyncLifetime
     private readonly FakeZitadel _zitadel = new();
     private readonly FakeMailer _mailer = new();
     private static readonly string BlockedFile = WriteBlockedFile();
+    private static readonly string TermsFile = WriteTermsFile();
+
+    private static string WriteTermsFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "terms-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(path, "The build-stage terms.");
+        return path;
+    }
     private WebApplication _app = null!;
 
     private static string WriteBlockedFile()
@@ -206,7 +224,7 @@ public sealed class SignUpPageTests : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false", ["Login:BlockedCountriesFile"] = BlockedFile });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false", ["Login:BlockedCountriesFile"] = BlockedFile, ["Login:TermsFile"] = TermsFile });
         builder.Services.AddLoginPage(builder.Configuration);
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);
@@ -225,7 +243,7 @@ public sealed class SignUpPageTests : IAsyncLifetime
         return await app.GetTestServer().CreateClient().SendAsync(request);
     }
 
-    private static Dictionary<string, string> Form(string country = "CZ") => new() { ["email"] = "eva@example.test", ["name"] = "Eva", ["organisation"] = "Acme", ["country"] = country };
+    private static Dictionary<string, string> Form(string country = "CZ") => new() { ["email"] = "eva@example.test", ["name"] = "Eva", ["organisation"] = "Acme", ["country"] = country, ["terms"] = "yes", ["s1"] = "yes", ["s2"] = "yes" };
 
     [Fact]
     public async Task A_sign_up_without_a_country_is_refused_and_creates_nothing()

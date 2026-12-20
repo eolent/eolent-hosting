@@ -70,6 +70,12 @@ public enum Refusal
 
     /// <summary>The account is held: it cannot sign in until the hold is decided.</summary>
     Held,
+
+    /// <summary>The terms or one of the two statements was not accepted on a form.</summary>
+    NotAccepted,
+
+    /// <summary>A sign-in was finished while the person still had to accept something.</summary>
+    AcceptancePending,
 }
 
 /// <summary>How a person signed in; the values of the label <c>kind</c> of <c>logins_total</c>.</summary>
@@ -182,6 +188,8 @@ public sealed class LoginMetrics
         Refusal.BlockedCountry => "blocked_country",
         Refusal.BlockedIp => "blocked_ip",
         Refusal.Held => "held",
+        Refusal.NotAccepted => "not_accepted",
+        Refusal.AcceptancePending => "acceptance_pending",
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 

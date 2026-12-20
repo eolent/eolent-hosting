@@ -35,7 +35,58 @@ internal static partial class LoginEndpoints
                 return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
             }
 
-            return Html(Pages.SignUp());
+            return Html(Pages.SignUp(signUps.Texts!));
+        });
+
+        // The terms in force, to read before accepting (a page of its own; 404 when there are none).
+        app.MapGet("/terms", (SignUpService signUps) => signUps.Texts is { } texts ? Html(Pages.Terms(texts.Terms.Text)) : Html(Pages.Error("No terms yet", "There are no terms in force."), 404));
+
+        // The step before a sign-in finishes when the person still has to accept something: asked here, in a browser, after the code, and nowhere else.
+        app.MapGet("/accept", (HttpContext http, SignInService service, SignUpService signUps) =>
+        {
+            var pending = service.PendingFor(Cookie(http));
+            return pending == Pending.None || signUps.Texts is not { } texts ? Results.Redirect("/") : Html(Pages.Accept(texts, pending));
+        });
+
+        app.MapPost("/accept", async (HttpContext http, SignInService service, SignUpService signUps, LoginMetrics metrics, IOptions<LoginOptions> options) =>
+        {
+            if (!SameOrigin(http, options.Value))
+            {
+                metrics.Refused(Refusal.BadOrigin);
+                return Html(Pages.Error("Not allowed", "This form must be sent from this page."), 403);
+            }
+
+            var attempt = Cookie(http);
+            var pending = service.PendingFor(attempt);
+            if (pending == Pending.None || signUps.Texts is not { } texts)
+            {
+                return Results.Redirect("/");
+            }
+
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            SignUpFacts? facts = null;
+            if (pending.HasFlag(Pending.Facts))
+            {
+                var (parsed, error) = SignUpFactsParser.Parse(form["name"], form["organisation"], form["individual"] == "yes", form["country"], form["region"]);
+                if (parsed is null)
+                {
+                    metrics.Refused(Refusal.BadFacts);
+                    return Html(Pages.Accept(texts, pending, FactsMessage(error)), 400);
+                }
+
+                facts = parsed;
+            }
+
+            var ip = ClientAddress(http);
+            var (result, outcome) = await service.AcceptAsync(attempt, facts, TicksOf(form), ip, signUps.IpCountryOf(ip), http.RequestAborted);
+            if (!result.Ok)
+            {
+                return result.CanRetry
+                    ? Html(Pages.Accept(texts, pending, "Please tick every box that is shown: each has to be ticked by you.", facts), 400)
+                    : Html(Pages.Error("Sign-in not completed", "Start again."), 403);
+            }
+
+            return outcome == AcceptOutcome.Held ? Html(Pages.Held(), 403) : await ContinueAfterVerifiedAsync(http, service, options.Value);
         });
 
         app.MapPost("/signup", async (HttpContext http, SignInService service, SignUpService signUps, LoginMetrics metrics, IOptions<LoginOptions> options) =>
@@ -57,17 +108,25 @@ internal static partial class LoginEndpoints
             if (facts is null)
             {
                 metrics.Refused(Refusal.BadFacts);
-                return Html(Pages.SignUp(FactsMessage(error), email: form["email"]), 400);
+                return Html(Pages.SignUp(signUps.Texts!, FactsMessage(error), email: form["email"]), 400);
             }
 
+            var ticks = TicksOf(form);
+
             var ip = ClientAddress(http);
-            var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip));
+            var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip), ticks);
             var verdict = await signUps.CheckAsync(request, http.RequestAborted);
-            if (verdict == SignUpVerdict.NoList)
+            if (verdict is SignUpVerdict.NoList or SignUpVerdict.NoTerms)
             {
-                // The list went away after the form was shown: the page is closed, and the person is not told their country is blocked.
+                // The list or the terms went away after the form was shown: the page is closed, and the person is not told their country is blocked.
                 metrics.Refused(Refusal.SignUpClosed);
                 return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
+            }
+
+            if (verdict == SignUpVerdict.NotAccepted)
+            {
+                metrics.Refused(Refusal.NotAccepted);
+                return Html(Pages.SignUp(signUps.Texts!, "Please accept the terms and confirm both statements: each box has to be ticked by you.", facts, form["email"]), 400);
             }
 
             if (verdict != SignUpVerdict.Allowed)
@@ -225,6 +284,18 @@ internal static partial class LoginEndpoints
                 : Html(Pages.Error("Sign-in not completed", "The code did not work or has expired. Start again."), 403);
         }
 
+        if (service.PendingFor(attempt) != Pending.None)
+        {
+            return Results.Redirect("/accept");
+        }
+
+        return await ContinueAfterVerifiedAsync(http, service, options);
+    }
+
+    // The person is confirmed and has accepted what was due: a device approval is a second step on its own page, anything else finishes now.
+    private static async Task<IResult> ContinueAfterVerifiedAsync(HttpContext http, SignInService service, LoginOptions options)
+    {
+        var attempt = Cookie(http);
         var context = service.ContextOf(attempt);
         if (context is { Kind: ContextKind.Device })
         {
@@ -236,7 +307,7 @@ internal static partial class LoginEndpoints
         if (!finished.Ok)
         {
             return finished.Reason == Refusal.Held
-                ? Html(Pages.Error("Account on hold", "This account is on hold while we review it. We will write to you."), 403)
+                ? Html(Pages.Held(), 403)
                 : Html(Pages.Error("Sign-in not completed", "Start again."), 403);
         }
 
@@ -251,6 +322,8 @@ internal static partial class LoginEndpoints
             : "We cannot provide the service in or for the country or region you stated";
         return contact.Length > 0 ? $"{text}, or write to {contact}." : text + ".";
     }
+
+    private static Ticks TicksOf(Microsoft.AspNetCore.Http.IFormCollection form) => new(form["terms"] == "yes", form["s1"] == "yes", form["s2"] == "yes");
 
     private static string FactsMessage(FactsError? error) => error switch
     {
