@@ -63,10 +63,17 @@ internal static partial class LoginEndpoints
             var ip = ClientAddress(http);
             var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip));
             var verdict = await signUps.CheckAsync(request, http.RequestAborted);
+            if (verdict == SignUpVerdict.NoList)
+            {
+                // The list went away after the form was shown: the page is closed, and the person is not told their country is blocked.
+                metrics.Refused(Refusal.SignUpClosed);
+                return Html(Pages.Error("Sign-up is not open", "We are not taking new accounts yet."), 404);
+            }
+
             if (verdict != SignUpVerdict.Allowed)
             {
-                metrics.Refused(verdict == SignUpVerdict.BlockedIp ? Refusal.BlockedIp : verdict == SignUpVerdict.NoList ? Refusal.SignUpClosed : Refusal.BlockedCountry);
-                return Html(Pages.Error("We cannot provide the service here", RefusalText(verdict, signUps.ContactAddress)), verdict == SignUpVerdict.NoList ? 404 : 403);
+                metrics.Refused(verdict == SignUpVerdict.BlockedIp ? Refusal.BlockedIp : Refusal.BlockedCountry);
+                return Html(Pages.Error("We cannot provide the service here", RefusalText(verdict, signUps.ContactAddress)), 403);
             }
 
             var result = await service.StartAsync(form["email"], SignInContext.None, Network(http), http.RequestAborted, request);
