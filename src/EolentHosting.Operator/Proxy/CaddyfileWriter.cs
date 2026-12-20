@@ -78,6 +78,8 @@ public static partial class CaddyfileWriter
             text.Append("}\n");
         }
 
+        // Fixed sites of the installation (a file each, put there by its setup, for example an identity provider's address) survive the operator's rewrite of the whole configuration. A folder without files is not an error for Caddy.
+        text.Append("\nimport /etc/caddy/static/*.caddy\n");
         return text.ToString();
     }
 
