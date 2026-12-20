@@ -150,6 +150,18 @@ public sealed class SignUpTests
     }
 
     [Fact]
+    public async Task When_the_facts_cannot_be_kept_no_code_is_mailed_for_the_new_account()
+    {
+        var failing = new FailingStore(_zitadel.Time);
+        var service = new SignInService(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(failing, failing, new FixedIpCountry("DE"), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+
+        var started = await service.StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(new SignUpFacts("Eva", null, "CZ", null), IPAddress.Parse(Net), "DE"));
+
+        Assert.NotNull(started.AttemptId);
+        Assert.Empty(_mailer.Sent);
+    }
+
+    [Fact]
     public async Task No_account_is_created_while_sign_up_is_closed_even_with_the_facts()
     {
         _options.SignUpOpen = false;
@@ -228,6 +240,28 @@ public sealed class SignUpPageTests : IAsyncLifetime
         Assert.False(_zitadel.HasUser("eva@example.test"));
     }
 
+    [Theory]
+    [InlineData("crimea")]
+    [InlineData("sevastopol")]
+    [InlineData("donetsk")]
+    [InlineData("luhansk")]
+    [InlineData("zaporizhzhia")]
+    [InlineData("kherson")]
+    public async Task An_occupied_region_of_ukraine_is_refused_before_anything_is_created(string region)
+    {
+        var form = Form(country: "UA");
+        form["region"] = region;
+
+        var response = await PostAsync(_app, "/signup", form);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.False(_zitadel.HasUser("eva@example.test"));
+        Assert.Empty(_mailer.Sent);
+
+        form["region"] = "other";
+        Assert.Equal(HttpStatusCode.Redirect, (await PostAsync(_app, "/signup", form)).StatusCode);
+    }
+
     [Fact]
     public async Task The_plain_sign_in_start_never_creates_an_account()
     {
@@ -235,4 +269,16 @@ public sealed class SignUpPageTests : IAsyncLifetime
 
         Assert.False(_zitadel.HasUser("eva@example.test"));
     }
+}
+
+/// <summary>A store that cannot save.</summary>
+internal sealed class FailingStore(TimeProvider time) : ISignUpStore, IComplianceLog
+{
+    private readonly InMemorySignUpStore _inner = new(time);
+
+    public Task SaveAsync(SignUpRecord record, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("down");
+
+    public Task<SignUpRecord?> FindAsync(string userId, System.Threading.CancellationToken cancellationToken) => _inner.FindAsync(userId, cancellationToken);
+
+    public Task AppendAsync(string kind, string? userId, object details, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("down");
 }

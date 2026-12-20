@@ -310,7 +310,12 @@ public sealed partial class SignInService
             }
 
             _metrics.SignUpStarted();
-            await _signUps.RecordCreatedAsync(created, email, signUp, cancellationToken);
+            if (!await _signUps.RecordCreatedAsync(created, email, signUp, cancellationToken))
+            {
+                // An account without its facts gets no code from this attempt.
+                return;
+            }
+
             session = await _zitadel.CreateSessionAsync(email, cancellationToken);
             isNew = true;
             if (session is null)

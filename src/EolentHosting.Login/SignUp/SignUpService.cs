@@ -33,9 +33,9 @@ public sealed partial class SignUpService
 
     /// <summary>
     /// Keeps the facts of the account that was just created and a record of the sign-up. When it fails the account has no facts: the sign-in then asks for them before it finishes (the acceptance step), so nobody gets in without.
-    /// The failure is logged without any personal data.
+    /// The failure is logged without any personal data and answered false: the sign-in then mails no code for this attempt.
     /// </summary>
-    public async Task RecordCreatedAsync(string userId, string email, SignUpRequest request, CancellationToken cancellationToken)
+    public async Task<bool> RecordCreatedAsync(string userId, string email, SignUpRequest request, CancellationToken cancellationToken)
     {
         try
         {
@@ -55,12 +55,14 @@ public sealed partial class SignUpService
                 },
                 cancellationToken);
             await _log.AppendAsync("signup", userId, new { facts.Name, facts.Organisation, facts.Country, facts.Region, ip = request.Ip.ToString(), ipCountry = request.IpCountry }, cancellationToken);
+            return true;
         }
 #pragma warning disable CA1031 // Whatever the store does, the sign-in goes on and asks again later.
         catch (Exception)
 #pragma warning restore CA1031
         {
             LogRecordFailed(_logger);
+            return false;
         }
     }
 
