@@ -68,6 +68,9 @@ public sealed class SignUpTermsTests
             Assert.Equal("Terms one.", one.Text);
             Assert.StartsWith("build-stage-", one.Version, StringComparison.Ordinal);
 
+            File.Delete(path);
+            Assert.Null(new FileTermsSource(path, "build-stage", _zitadel.Time).Current);
+
             File.WriteAllText(path, "Terms two.");
             Assert.NotEqual(one.Version, new FileTermsSource(path, "build-stage", _zitadel.Time).Current!.Version);
         }
@@ -139,6 +142,17 @@ public sealed class SignUpTermsTests
         Assert.Equal(("eva@example.test", Net, "DE", "https://id.example.test"), (root.GetProperty("email").GetString(), root.GetProperty("ip").GetString(), root.GetProperty("ipCountry").GetString(), root.GetProperty("issuer").GetString()));
         Assert.Equal(_zitadel.UserId("eva@example.test"), entry.UserId);
         Assert.Equal(_zitadel.Time.GetUtcNow(), entry.At);
+    }
+
+    [Fact]
+    public async Task A_device_approval_waits_for_the_acceptance_like_the_browser_sign_in()
+    {
+        _zitadel.AddUser("dev@example.test");
+        var service = Service();
+        var attempt = (await service.StartAsync("dev@example.test", new SignInContext(ContextKind.Device, "ABCD-EFGH"), Net, default)).AttemptId!;
+        Assert.True((await service.VerifyAsync(attempt, _mailer.Sent.Last().Code, Net, default)).Ok);
+
+        Assert.Equal(Refusal.AcceptancePending, (await service.DecideDeviceAsync(attempt, "ABCD-EFGH", true, default)).Reason);
     }
 
     [Fact]

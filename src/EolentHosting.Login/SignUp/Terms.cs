@@ -67,12 +67,14 @@ internal sealed class FileTermsSource(string path, string versionName, TimeProvi
             var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12];
             return new TermsDocument(text, string.IsNullOrWhiteSpace(versionName) ? fingerprint : versionName.Trim() + "-" + fingerprint);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            return _terms;
+            // A file that is not there means no terms in force, the same as an empty one.
+            return null;
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // A file that cannot be read right now (being replaced, a permission): the terms read last stay in force.
             return _terms;
         }
     }
