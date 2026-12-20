@@ -200,3 +200,8 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Where it differs from Eolent's usual shape:** it has no database and no module: its state (attempts, limits) is in memory because an attempt lives ten minutes, so it runs as one instance. It uses no Eolent package yet; the mail module brings the data, settings and job packages with it.
 - **Found while building:** every change of a session gives it a new token (a read with the old one is refused), so the page carries the latest token; a session with only the user check is valid at the provider, which is why the page reads the session back.
 
+## Entry 27: the approval gate
+
+- **What:** `src/EolentHosting.LoginGate`, a second host: the identity provider's request target before the two approval calls. It verifies the call's signature, reads the session back with a read-only key and refuses without a confirmed e-mail code (or a staff external sign-in). Tried against a real provider: a device approved by the page after a code passes, and a device approved with a session that has only the user check is refused by the provider (`Execution failed`) and gets no token.
+- **Where it differs from the usual shape:** it is not an Eolent application (no modules, no database); it is a lock, kept small enough to read in one sitting, and it shares no code with the page on purpose.
+

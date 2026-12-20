@@ -890,6 +890,9 @@
       "eolenthosting.login": {
         "type": "Project"
       },
+      "eolenthosting.logingate": {
+        "type": "Project"
+      },
       "eolenthosting.operator": {
         "type": "Project",
         "dependencies": {

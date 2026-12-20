@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.LoginGate</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <Description>The approval gate: the second lock of the sign-in. The identity provider calls it before it approves a device or finishes a browser sign-in, and it refuses unless the session has a confirmed e-mail code or a staff sign-in.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EolentHosting.LoginGate.Tests" />
+  </ItemGroup>
+
+</Project>
