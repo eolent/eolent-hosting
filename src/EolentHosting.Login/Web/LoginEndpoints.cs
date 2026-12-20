@@ -60,13 +60,6 @@ internal static partial class LoginEndpoints
                 return Html(Pages.SignUp(FactsMessage(error), email: form["email"]), 400);
             }
 
-            // The occupied regions of Ukraine are refused here, before anything is created.
-            if (facts.Country == "UA" && facts.Region is { } region && SignUpFactsParser.OccupiedRegions.Contains(region))
-            {
-                metrics.Refused(Refusal.BadFacts);
-                return Html(Pages.Error("We cannot provide the service here", "We cannot provide the service in or for the region you stated."), 403);
-            }
-
             var ip = ClientAddress(http);
             var request = new SignUpRequest(facts, ip, signUps.IpCountryOf(ip));
             var verdict = await signUps.CheckAsync(request, http.RequestAborted);
