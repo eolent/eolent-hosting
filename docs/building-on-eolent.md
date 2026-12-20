@@ -200,3 +200,10 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **Where it differs from Eolent's usual shape:** it has no database and no module: its state (attempts, limits) is in memory because an attempt lives ten minutes, so it runs as one instance. It uses no Eolent package yet; the mail module brings the data, settings and job packages with it.
 - **Found while building:** every change of a session gives it a new token (a read with the old one is refused), so the page carries the latest token; a session with only the user check is valid at the provider, which is why the page reads the session back.
 
+## Entry 26: the login page sends its mail through the mail module
+
+- **What:** the page queues the code and the link with `IMailSender` of the kernel's mail module, in a unit of work of its own, and the module's dispatcher sends them over SMTP to the relay. The page has a database for what the installed modules keep (mail queue, settings, job runs, audit) and the migration `Initial`; its mail settings come from its configuration and are written into the module's settings at each start.
+- **Where it differs from the usual shape:** the page is not a multi-tenant application, so it runs the platform in single mode with a built-in tenant it never uses, and a grant store that grants nothing (the platform needs one to start). The audit module is installed because the settings and jobs modules record what they change.
+- **What Eolent gave for free:** the queue, the retries, the idempotency key, the address guard and the reason-code-only logging.
+- **Found while building:** a database made by `EnsureCreated` cannot be migrated; the page only migrates (`--migrate`).
+

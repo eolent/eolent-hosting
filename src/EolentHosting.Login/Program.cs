@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http.Headers;
+using Eolent.Kernel.Data;
 using EolentHosting.Login;
 using EolentHosting.Login.SignIn;
 using EolentHosting.Login.Web;
@@ -14,9 +16,30 @@ using Microsoft.Extensions.Options;
 // The login page: a platform service of its own (never a customer application). It signs a person in only through the identity provider's session API and holds the key to it.
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLoginPage(builder.Configuration);
+builder.Services.AddLoginPlatform(builder.Configuration);
 var app = builder.Build();
 app.UseLoginPage();
+
+// `--migrate` (the deployment runs the image with it before the page starts) applies the migrations of the page's database and exits: 0 when it is current, 1 with the reason.
+if (args.Contains("--migrate", StringComparer.Ordinal))
+{
+    try
+    {
+        await EolentDatabase.MigrateAsync<LoginContext>(app.Services);
+        Console.WriteLine("The database is up to date.");
+        return 0;
+    }
+#pragma warning disable CA1031 // The reason goes to the operator whatever it is.
+    catch (Exception exception)
+#pragma warning restore CA1031
+    {
+        Console.Error.WriteLine("The migrations were not applied: " + exception.Message);
+        return 1;
+    }
+}
+
 await app.RunAsync();
+return 0;
 
 namespace EolentHosting.Login
 {
