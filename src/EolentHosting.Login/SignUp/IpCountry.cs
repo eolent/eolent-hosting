@@ -110,6 +110,10 @@ internal sealed class FileIpCountry(string path, TimeProvider time) : IIpCountry
             catch (UnauthorizedAccessException)
             {
             }
+            catch (InvalidDataException)
+            {
+                // Not a readable list (for example a corrupt .gz): keep what is loaded and treat the signal as off.
+            }
         }
     }
 

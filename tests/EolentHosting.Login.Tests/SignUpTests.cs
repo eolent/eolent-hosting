@@ -112,6 +112,9 @@ public sealed class SignUpTests
 
             Assert.Equal("JP", new FileIpCountry(path, TimeProvider.System).CountryOf(IPAddress.Parse("198.51.100.9")));
             Assert.Null(new FileIpCountry(Path.Combine(directory.FullName, "missing.csv"), TimeProvider.System).CountryOf(IPAddress.Parse("198.51.100.9")));
+            var corrupt = Path.Combine(directory.FullName, "corrupt.csv.gz");
+            File.WriteAllText(corrupt, "this is not gzip");
+            Assert.Null(new FileIpCountry(corrupt, TimeProvider.System).CountryOf(IPAddress.Parse("198.51.100.9")));
         }
         finally
         {
