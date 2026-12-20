@@ -1,0 +1,79 @@
+# The two login services (docs/login.md), as a fragment for the server's own compose project: they are NOT part of the single-machine kit in ../compose.yaml.
+# What the server must provide, and nothing here chooses it: the identity provider (reached as ZITADEL_URL), the mail relay (MAIL_RELAY_HOST) on a network that only the login page joins,
+# a PostgreSQL database for the page (LOGIN_DB_CONNECTION), the secrets as files, and the proxy rule that publishes the page's routes (/login, /device, /start, /code, /confirm, /device/approve)
+# and never /metrics, /healthz or /gate/approval. Copy the services into the project, or run `docker compose -f compose.yaml -f deploy/login/compose.yaml`.
+name: ${COMPOSE_PROJECT_NAME:-eolenthosting}
+
+services:
+  login:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.login
+      args:
+        PROJECT: EolentHosting.Login
+        SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
+    image: eolenthosting-login:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      # The identity provider as this container reaches it, and the name it knows itself by.
+      Login__ZitadelUrl: ${ZITADEL_URL:?}
+      Login__ZitadelInstanceHost: ${ZITADEL_INSTANCE_HOST:-}
+      Login__ServiceKeyFile: /run/secrets/login_service_key
+      Login__PublicUrl: ${LOGIN_PUBLIC_URL:?}
+      Login__BehindProxy: "true"
+      Login__SignUpOpen: ${LOGIN_SIGNUP_OPEN:-false}
+      # /metrics answers on this port only; do not publish it, let the scrape reach it on the internal network.
+      Login__MetricsPort: "9100"
+      ASPNETCORE_URLS: http://+:8080;http://+:9100
+      Login__Mail__Host: ${MAIL_RELAY_HOST:?}
+      Login__Mail__Port: ${MAIL_RELAY_PORT:-587}
+      Login__Mail__Security: ${MAIL_RELAY_SECURITY:-starttls}
+      Login__Mail__SenderAddress: ${MAIL_SENDER_ADDRESS:?}
+      Login__Mail__SenderName: Eolent
+      # The relay's own address and nothing wider (the mail module checks it).
+      Eolent__OutgoingAddresses__Clients__mail__AllowedNetworks__0: ${MAIL_RELAY_ADDRESS:?}
+      Eolent__Tenancy__Mode: Single
+      # The page has a database and a tenant of its own, separate from the main application's (the sign-in mail is a host message and nothing is shared), so this id is its own and need not match another one. Keep it: rows carry it.
+      Eolent__Tenancy__BuiltInTenantId: 6f1c2d3e-0a4b-4c5d-8e9f-0a1b2c3d4e5f
+      Eolent__DataProtection__ApplicationName: eolenthosting-login
+      Eolent__DataProtection__KeysPath: /keys
+      APP_CONNECTION: ${LOGIN_DB_CONNECTION:?}
+    secrets:
+      - login_service_key
+    volumes:
+      - login-keys:/keys
+    # The migrations run before the page starts: docker compose run --rm login --migrate
+
+  login-gate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.login
+      args:
+        PROJECT: EolentHosting.LoginGate
+        SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
+    image: eolenthosting-login-gate:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      Gate__ZitadelUrl: ${ZITADEL_URL:?}
+      Gate__ZitadelInstanceHost: ${ZITADEL_INSTANCE_HOST:-}
+      Gate__ReaderKeyFile: /run/secrets/gate_reader_key
+      Gate__SigningKeyFile: /run/secrets/gate_signing_key
+      Gate__StaffIdpId: ${STAFF_IDP_ID:-}
+      Gate__StaffDomains__0: ${STAFF_DOMAIN_0:-}
+      Gate__MetricsPort: "9100"
+      ASPNETCORE_URLS: http://+:8080;http://+:9100
+    secrets:
+      - gate_reader_key
+      - gate_signing_key
+
+secrets:
+  # Files on the server, readable by the service only. The page's key (a machine user with the instance role IAM_LOGIN_CLIENT) is in no other service.
+  login_service_key:
+    file: ${LOGIN_SERVICE_KEY_FILE:?}
+  gate_reader_key:
+    file: ${GATE_READER_KEY_FILE:?}
+  gate_signing_key:
+    file: ${GATE_SIGNING_KEY_FILE:?}
+
+volumes:
+  login-keys:
