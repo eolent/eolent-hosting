@@ -22,6 +22,7 @@ MAX_APP_CPU=${MAX_APP_CPU:-2}        # percent of one core, all hosted applicati
 BACKUP=${BACKUP:-1}
 HEALTH_WAIT=${HEALTH_WAIT:-300}      # seconds
 SDK_IMAGE=${SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}
+PROM_DIR=${PROM_DIR:-/var/lib/node_exporter/textfile_collector}   # the metrics file for the alerts (infra repo, alloy/alerts/hosting.yaml); skipped when the folder is missing
 BACKUP_DB=${BACKUP_DB:-/var/backups/eolent-hosting/db}
 BACKUP_KEYS=${BACKUP_KEYS:-/var/backups/eolent-hosting/keys}
 DEPLOY_KEY=${DEPLOY_KEY:-/etc/eolent-hosting/secrets/github-deploy-key}
@@ -33,10 +34,37 @@ deploy_dir=$CONSOLE_DIR/deploy
 mkdir -p "$STATE"
 exec 9>"$STATE/lock"
 flock -n 9 || { echo "Another update is running."; exit 0; }
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d)
+# The metrics for the alerts, written at every exit (also after a failure): when the last fetch succeeded, whether a commit failed and was
+# parked, and whether main is ahead of what runs. A run that dies half way leaves the old file: the "last check" then grows old and HostingUpdateStale fires.
+write_metrics() {
+  local latest console operator behind=0 failed=0
+  [ -d "$PROM_DIR" ] || return 0
+  latest=$(cat "$STATE/latest" 2>/dev/null || true); console=$(cat "$STATE/console" 2>/dev/null || true); operator=$(cat "$STATE/operator" 2>/dev/null || true)
+  [ -z "$latest" ] || { [ "$latest" = "$console" ] && [ "$latest" = "$operator" ]; } || behind=1
+  [ ! -s "$STATE/failed" ] || failed=1
+  {
+    echo "# TYPE eolent_update_last_check_timestamp_seconds gauge"
+    echo "eolent_update_last_check_timestamp_seconds $(cat "$STATE/last_check" 2>/dev/null || echo 0)"
+    echo "# TYPE eolent_update_failed gauge"
+    echo "eolent_update_failed $failed"
+    echo "# TYPE eolent_update_behind gauge"
+    echo "eolent_update_behind $behind"
+  } > "$PROM_DIR/.eolent_update.prom.tmp" && mv -f "$PROM_DIR/.eolent_update.prom.tmp" "$PROM_DIR/eolent_update.prom"
+}
+trap 'rm -rf "$tmp"; write_metrics || true' EXIT
 
 "${git[@]}" fetch -q origin "$BRANCH" || { echo "Cannot fetch $BRANCH of $REPO (the deploy key?)."; exit 1; }
 target=$("${git[@]}" rev-parse FETCH_HEAD)
+echo "$target" > "$STATE/latest"; date +%s > "$STATE/last_check"
+# The updater updates itself: when main has a newer copy of this script, it is installed and run instead (once: EOLENT_UPDATER_REEXEC).
+if [ -z "${EOLENT_UPDATER_REEXEC:-}" ] && "${git[@]}" show "$target:deploy/auto-update/eolent-hosting-update.sh" > "$tmp/self" 2>/dev/null \
+   && [ -s "$tmp/self" ] && ! cmp -s "$tmp/self" "$0"; then
+  echo "Installing the newer updater from ${target:0:7}."
+  install -m 0755 "$tmp/self" "${0}.new" && mv -f "${0}.new" "$0"
+  "${git[@]}" show "$target:deploy/auto-update/eolent-hosting-status.sh" > "$tmp/status" 2>/dev/null && [ -s "$tmp/status" ] && install -m 0755 "$tmp/status" "$(dirname "$0")/eolent-hosting-status"
+  exec 9>&-; EOLENT_UPDATER_REEXEC=1 exec "$0"
+fi
 cur_console=$(cat "$STATE/console" 2>/dev/null || true)
 cur_operator=$(cat "$STATE/operator" 2>/dev/null || true)
 [ "$target" != "$cur_console" ] || [ "$target" != "$cur_operator" ] || exit 0
@@ -54,7 +82,7 @@ if ! awk -v c="$cpu" -v m="$MAX_APP_CPU" 'BEGIN { exit !(c <= m) }'; then
 fi
 # Deployments and operator tasks that are not finished (docs/erd/applications.md). A database that cannot be asked counts as not idle.
 if ! busy=$(cd "$deploy_dir" && docker compose exec -T postgres psql -U app -d app -At -v ON_ERROR_STOP=1 -c \
-  "SELECT (SELECT count(*) FROM applications_deployments WHERE state IN ('waiting','running')) + (SELECT count(*) FROM applications_tasks WHERE state IN ('queued','running'))" 2>&1); then
+  "SELECT (SELECT count(*) FROM applications_deployments WHERE \"State\" IN ('waiting','running')) + (SELECT count(*) FROM applications_tasks WHERE \"State\" IN ('queued','running'))" 2>&1); then
   echo "Waiting: the Console's database did not answer: $busy"; exit 0
 fi
 if [ "$busy" != "0" ]; then echo "Waiting: $busy deployment(s) or operator task(s) of applications are not finished."; exit 0; fi
