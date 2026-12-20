@@ -39,3 +39,16 @@ dotnet EolentHosting.Login.dll --decide <case id> clear|confirm --by "<name>" --
 ```
 
 `--cases` exits 2 while cases are open. The person who was held is not told by the page; they are contacted by e-mail by the person who decides.
+
+## The records and their export
+
+Everything the gate does is a record in `compliance_records` of the page's database: the sign-up, each acceptance (the exact text shown, the answers, the time, the address and its country, the verified identity), refused attempts (the reason, the stated country, the address; no name, no e-mail address), each screening (the version of the lists), each case, hold, release and decision (who decided and why), and each application of a changed blocked list. The table is append-only: the database itself refuses an update, a delete and a truncate, including for the page's own role. The records are kept five years from the entry (the attorney confirms the period); nothing deletes them before, and the deletion afterwards is a job for the deployment, not the page.
+
+```bash
+dotnet EolentHosting.Login.dll --export <user id>        # facts, hold, cases and every record about one account, as JSON
+dotnet EolentHosting.Login.dll --export-unattached      # the records about nobody: refused attempts, list changes
+```
+
+The export holds personal data: it goes to the person who asked for it (an authority, or a customer's questionnaire) and is not kept elsewhere.
+
+**What the page does not do:** it refuses sign-in only for a *fully* held account. Whoever runs applications (the Console and the operator) has to read the hold of an account, `signup_records.Hold`, to stop applications and to block new deployments; that is not part of the page.

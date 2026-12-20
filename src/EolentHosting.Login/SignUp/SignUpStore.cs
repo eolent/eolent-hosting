@@ -121,6 +121,9 @@ public interface IComplianceLog
 
     /// <summary>The newest entry of a kind, or null.</summary>
     Task<ComplianceRecord?> LatestAsync(string kind, CancellationToken cancellationToken);
+
+    /// <summary>Every entry about an account, oldest first; with a null <paramref name="userId"/>, the entries about nobody (the refused attempts and the list changes).</summary>
+    Task<IReadOnlyList<ComplianceRecord>> ForAsync(string? userId, CancellationToken cancellationToken);
 }
 
 /// <summary>Keeps the facts and the records in the database of the page.</summary>
@@ -202,6 +205,13 @@ internal sealed class EfSignUpStore(IServiceScopeFactory scopes, TimeProvider ti
         return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(context.Records.Where(r => r.Kind == kind).OrderByDescending(r => r.At), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ComplianceRecord>> ForAsync(string? userId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<LoginContext>();
+        return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(context.Records.Where(r => r.UserId == userId).OrderBy(r => r.At), cancellationToken);
+    }
+
     public async Task AppendAsync(string kind, string? userId, object details, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -256,6 +266,9 @@ internal sealed class InMemorySignUpStore(TimeProvider time) : ISignUpStore, ICo
     }
 
     public Task<ComplianceRecord?> LatestAsync(string kind, CancellationToken cancellationToken) => Task.FromResult(_log.LastOrDefault(r => r.Kind == kind));
+
+    public Task<IReadOnlyList<ComplianceRecord>> ForAsync(string? userId, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<ComplianceRecord>>([.. _log.Where(r => r.UserId == userId).OrderBy(r => r.At)]);
 
     public Task AppendAsync(string kind, string? userId, object details, CancellationToken cancellationToken)
     {

@@ -242,3 +242,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** the page screens each new account's name and organisation against the lists (held fully on a possible match, no code mailed), rechecks every account when a list file changes, keeps one case per account and list entry, and a person decides with `--cases` and `--decide`; sign-up closes unless the lists are loaded and fresh and a privacy notice exists.
 - **Where it differs from the usual shape:** the cases are the page's own table and the queue is a command on the page's host, not a screen of the Console: the Console is a different database and the decision must not wait for it.
 - **Found while building:** an undecided case must not become a stop by itself, so the recheck holds only an exact match fully and the rest only for new deployments; a decision is keyed by account and list entry, so a later list file does not ask the same question twice.
+
+## Entry 33: the sign-up gate, part 6: the export of the records
+
+- **What:** `--export <user id>` and `--export-unattached` write what the gate kept about an account (or about nobody) as JSON; the retention and the append-only guarantee are written down in `docs/screening.md`.
+- **Where it differs from the usual shape:** the records live in the page's database, not in the Console's audit: the audit module's entries are manifest-driven and the Console is another database, so the page keeps its own append-only table and exports it itself.
+- **Found while building:** the details are stored as JSON text; the export parses them so the output is JSON, not JSON inside a string.

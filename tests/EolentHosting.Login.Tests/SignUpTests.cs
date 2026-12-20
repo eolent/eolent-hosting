@@ -334,6 +334,11 @@ internal sealed class FailingStore(TimeProvider time) : ISignUpStore, IComplianc
         throw new NotImplementedException();
     }
 
+    public Task<IReadOnlyList<ComplianceRecord>> ForAsync(string? userId, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
     public Task<bool> SetAcceptanceAsync(string userId, string? termsVersion, string? statementsVersion, DateTimeOffset at, CancellationToken cancellationToken)
     {
         throw new NotImplementedException();
