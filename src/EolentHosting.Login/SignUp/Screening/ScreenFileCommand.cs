@@ -31,7 +31,7 @@ public static class ScreenFileCommand
         {
             loaded = ListLoader.Load(lists, minimums);
         }
-        catch (ListLoadException exception)
+        catch (Exception exception) when (exception is ListLoadException or IOException or UnauthorizedAccessException)
         {
             error.WriteLine(exception.Message);
             return 1;
