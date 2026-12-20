@@ -58,4 +58,36 @@ public sealed class LoginOptions
 
     /// <summary>The window of the per-network limits.</summary>
     public TimeSpan NetworkWindow { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>How the sign-in mail is sent (given to the mail module as its settings at startup).</summary>
+    public LoginMailOptions Mail { get; set; } = new();
 }
+
+/// <summary>The mail relay and the sender of the sign-in mail. The relay holds the credentials of the mail provider; the page has at most a login for the relay itself.</summary>
+public sealed class LoginMailOptions
+{
+    /// <summary>The relay's host (inside the server's network). Empty: mail is off and every queued message fails as not configured.</summary>
+    public string Host { get; set; } = string.Empty;
+
+    /// <summary>The relay's port.</summary>
+    public int Port { get; set; } = 587;
+
+    /// <summary><c>starttls</c>, or <c>none</c> on the private network of the relay only.</summary>
+    public string Security { get; set; } = "starttls";
+
+    /// <summary>The login at the relay, when it asks for one.</summary>
+    public string User { get; set; } = string.Empty;
+
+    /// <summary>The password at the relay (use <see cref="PasswordFile"/>).</summary>
+    public string Password { get; set; } = string.Empty;
+
+    /// <summary>A file that holds the password at the relay (Docker secret).</summary>
+    public string PasswordFile { get; set; } = string.Empty;
+
+    /// <summary>The <c>From</c> address, in the sending domain of the mail provider.</summary>
+    public string SenderAddress { get; set; } = string.Empty;
+
+    /// <summary>The display name of <c>From</c>.</summary>
+    public string SenderName { get; set; } = "Eolent";
+}
+
