@@ -15,6 +15,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
+// `--screen-file` is the one-time (and repeatable) check of a list of accounts against the sanctions lists, run by an operator on local files: it starts nothing and reads no database.
+if (args.Contains("--screen-file", StringComparer.Ordinal))
+{
+    return EolentHosting.Login.SignUp.Screening.ScreenFileCommand.Run(args, Console.Out, Console.Error);
+}
+
 // The login page: a platform service of its own (never a customer application). It signs a person in only through the identity provider's session API and holds the key to it.
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLoginPage(builder.Configuration);

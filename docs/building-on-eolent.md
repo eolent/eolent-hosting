@@ -230,3 +230,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** terms of service from a file (none in force while it is empty), two statements confirmed one by one, stored with their exact text, the answers, the time, address, country and identity; asked again at the next sign-in when the terms, the wording or the blocked list change, and for accounts that have no facts.
 - **Where it differs from the usual shape:** the acceptance is a step between the confirmed code and the end of the sign-in, inside the sign-in service, so the browser sign-in and the device approval both wait for it; the address of the person is kept in memory for the life of the attempt (it was not before) because the record of the acceptance names it.
 - **Found while building:** the statements name the blocked list, so a change of the list has to ask the statements again; that is why the statements' version includes the list's version.
+
+## Entry 31: the sign-up gate, part 4: the matching rule, the list readers and the one-time check
+
+- **What:** a pure name-matching rule, readers for the EU, UK and OFAC lists, an index over them, a loader that refuses a missing or implausible list, and `--screen-file`, a command that checks an exported list of accounts against the lists and the blocked countries from local files only (`docs/screening.md`).
+- **Where it differs from the usual shape:** nothing here touches the database or the network; the screening in the sign-up flow (the next part) is built on this unit and tested separately.
+- **Found while building:** the real lists have 56,000 names between them and index in under a second; legal forms ("s.r.o.", "joint stock company") and the order of the words decide most false results, so the rule drops the first and sorts the second. The EU download needs a login, so that file is supplied by hand and its reader is tested on a fixture only.
