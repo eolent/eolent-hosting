@@ -120,7 +120,8 @@ internal sealed partial class ApprovalGate(ISessionReader reader, IOptions<GateO
                 return now - confirmed <= o.CodeFreshness ? Allow() : Refuse(GateRefusal.CodeTooOld);
             }
 
-            if (facts.IntentVerifiedAt is null)
+            // An external sign-in ages like a code: a staff person whose session is still valid must sign in again after the same freshness.
+            if (facts.IntentVerifiedAt is not { } intent || now - intent > o.CodeFreshness)
             {
                 return Refuse(GateRefusal.NoConfirmedCode);
             }

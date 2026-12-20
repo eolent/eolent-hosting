@@ -122,6 +122,12 @@ public sealed class GateTests
         _reader.Person = new PersonFacts("anna@company.test", false);
         Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
 
+        // An external sign-in older than the freshness is refused like an old code.
+        _reader.Session = new SessionFacts("u1", null, _time.Now.AddMinutes(-6), _time.Now.AddMinutes(10));
+        _reader.Person = new PersonFacts("anna@company.test", true);
+        Assert.Equal(GateRefusal.NoConfirmedCode, (await Gate().DecideAsync(Request(), default)).Reason);
+        _reader.Session = new SessionFacts("u1", null, _time.Now, _time.Now.AddMinutes(10));
+
         // The company's provider is not the person's only link (the intent could have come from the other one): the reader reports not linked.
         // An address the provider does not mark verified.
         _reader.Person = new PersonFacts("anna@company.test", true, false);
