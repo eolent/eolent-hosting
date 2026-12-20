@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EolentHosting.Login.SignUp;
@@ -91,7 +92,7 @@ internal sealed class EfSignUpStore(IServiceScopeFactory scopes, TimeProvider ti
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<LoginContext>();
-        return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(context.SignUps.Where(r => r.UserId == userId), cancellationToken);
+        return await context.SignUps.Where(r => r.UserId == userId).FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task AppendAsync(string kind, string? userId, object details, CancellationToken cancellationToken)

@@ -49,11 +49,25 @@ namespace EolentHosting.Login.Migrations
                 name: "IX_compliance_records_UserId_At",
                 table: "compliance_records",
                 columns: new[] { "UserId", "At" });
+
+            // The records are append-only: the database refuses to change or delete an entry, whoever asks.
+            migrationBuilder.Sql(@"
+CREATE FUNCTION compliance_records_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'compliance_records is append-only';
+END;
+$$;
+CREATE TRIGGER compliance_records_append_only BEFORE UPDATE OR DELETE ON compliance_records
+    FOR EACH ROW EXECUTE FUNCTION compliance_records_append_only();
+CREATE TRIGGER compliance_records_no_truncate BEFORE TRUNCATE ON compliance_records
+    FOR EACH STATEMENT EXECUTE FUNCTION compliance_records_append_only();");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP TRIGGER compliance_records_no_truncate ON compliance_records; DROP TRIGGER compliance_records_append_only ON compliance_records; DROP FUNCTION compliance_records_append_only();");
+
             migrationBuilder.DropTable(
                 name: "compliance_records");
 

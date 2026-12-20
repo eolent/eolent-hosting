@@ -39,4 +39,21 @@ public sealed class SignUpDatabaseTests(LoginPostgres postgres)
         Assert.Equal(("signup", "u1"), (entry.Kind, entry.UserId));
         Assert.Contains("CZ", entry.Json, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_record_cannot_be_changed_or_deleted_even_by_the_page_itself()
+    {
+        await using var provider = await postgres.MigratedAsync("signup_append_only");
+        await provider.GetRequiredService<IComplianceLog>().AppendAsync("signup", "u1", new { Country = "CZ" }, default);
+
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<LoginContext>();
+        var update = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.ExecuteSqlRawAsync("UPDATE compliance_records SET \"Kind\" = 'x'"));
+        Assert.Contains("append-only", update.ToString(), StringComparison.Ordinal);
+        var delete = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.ExecuteSqlRawAsync("DELETE FROM compliance_records"));
+        Assert.Contains("append-only", delete.ToString(), StringComparison.Ordinal);
+        var truncate = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.ExecuteSqlRawAsync("TRUNCATE compliance_records"));
+        Assert.Contains("append-only", truncate.ToString(), StringComparison.Ordinal);
+        Assert.Single(await context.Records.ToListAsync());
+    }
 }
