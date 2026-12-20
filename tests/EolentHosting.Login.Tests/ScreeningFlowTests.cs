@@ -206,6 +206,23 @@ public sealed class ScreeningFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_screening_clearance_never_lifts_a_blocked_country_hold()
+    {
+        var screening = Screening();
+        await AccountAsync("ru", "Vladimir Putin", country: "RU");
+        await _store.SetHoldAsync("ru", HoldKind.Full, "blocked_country", _zitadel.Time.GetUtcNow(), default);
+        await screening.RecheckAsync(default);
+
+        Assert.Equal((HoldKind.Full, "blocked_country"), Hold(await _store.FindAsync("ru", default)));
+        foreach (var c in await screening.QueueAsync(default))
+        {
+            await screening.DecideAsync(c.Id, Decision.Clear, "David", "other person", default);
+        }
+
+        Assert.Equal((HoldKind.Full, "blocked_country"), Hold(await _store.FindAsync("ru", default)));
+    }
+
+    [Fact]
     public async Task Sign_up_closes_without_lists_or_with_stale_lists_or_without_the_privacy_notice()
     {
         var screening = Screening();
@@ -275,6 +292,8 @@ public sealed class ScreeningFlowTests : IDisposable
         Assert.Equal(1, await CasesCommand.RunAsync(["--decide", id.ToString(), "clear"], provider, output, error));
         Assert.Equal(0, await CasesCommand.RunAsync(["--decide", id.ToString(), "clear", "--by", "David", "--note", "other"], provider, output, error));
         Assert.Equal(1, await CasesCommand.RunAsync(["--decide", id.ToString(), "clear", "--by", "David"], provider, output, error));
+        Assert.Equal(1, await CasesCommand.RunAsync(["--decide"], provider, output, error));
+        Assert.Contains("Usage", error.ToString(), StringComparison.Ordinal);
     }
 
     private static (HoldKind, string?) Hold(SignUpRecord? record) => (record!.Hold, record.HoldReason);

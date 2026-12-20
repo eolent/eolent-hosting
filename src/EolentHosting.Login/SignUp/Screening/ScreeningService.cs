@@ -212,7 +212,14 @@ public sealed partial class ScreeningService(ISignUpStore store, IComplianceLog 
     private async Task HoldAsync(string userId, HoldKind hold, string reason, CancellationToken cancellationToken)
     {
         var record = await store.FindAsync(userId, cancellationToken);
-        if (record is null || (record.Hold == HoldKind.Full && record.HoldReason == reason) || (record.Hold == HoldKind.Full && hold != HoldKind.Full))
+        if (record is null)
+        {
+            return;
+        }
+
+        // A full hold that screening did not set (a blocked country) keeps its reason, and so does a confirmed match: a clearance later must never lift either.
+        var screeningHold = record.HoldReason?.StartsWith("screening", StringComparison.Ordinal) ?? false;
+        if (record.Hold == HoldKind.Full && (record.HoldReason == reason || hold != HoldKind.Full || !screeningHold || record.HoldReason == "screening_confirmed"))
         {
             return;
         }

@@ -18,8 +18,9 @@ public static class CasesCommand
     {
         var screening = services.GetRequiredService<ScreeningService>();
         var signUps = services.GetRequiredService<SignUpService>();
-        if (Value(args, "--decide") is { } id)
+        if (Array.IndexOf(args, "--decide") >= 0)
         {
+            var id = Value(args, "--decide");
             var outcome = args.Length > Array.IndexOf(args, "--decide") + 2 ? args[Array.IndexOf(args, "--decide") + 2] : string.Empty;
             var by = Value(args, "--by");
             if (!Guid.TryParse(id, out var caseId) || !(outcome is "clear" or "confirm") || string.IsNullOrWhiteSpace(by))
