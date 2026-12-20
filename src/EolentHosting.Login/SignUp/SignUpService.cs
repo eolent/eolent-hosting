@@ -239,7 +239,18 @@ public sealed partial class SignUpService
             await _store.SaveAsync(record, cancellationToken);
             if (_screening is not null)
             {
-                await _screening.ScreenNewAsync(record, cancellationToken);
+                try
+                {
+                    await _screening.ScreenNewAsync(record, cancellationToken);
+                }
+#pragma warning disable CA1031 // Rethrown below: the failure still ends the sign-up, after the account is held.
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                    // Not screened: held fully until a later pass screens it (the pass retries these holds).
+                    await _store.SetHoldAsync(userId, HoldKind.Full, "screening_error", _time.GetUtcNow(), cancellationToken);
+                    throw;
+                }
             }
 
             if (record.TermsVersion is not null && texts is not null)

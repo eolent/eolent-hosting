@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -11,6 +12,19 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace EolentHosting.Login.Tests;
+
+internal sealed class FailingCases : IScreeningCases
+{
+    public Task<bool> AddAsync(ScreeningCase screeningCase, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("database down");
+
+    public Task<ScreeningCase?> FindAsync(Guid id, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("database down");
+
+    public Task<IReadOnlyList<ScreeningCase>> ListAsync(string? userId, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("database down");
+
+    public Task<bool> ExistsAsync(string userId, string list, string entryId, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("database down");
+
+    public Task<bool> DecideAsync(Guid id, CaseStatus status, string by, string? note, DateTimeOffset at, System.Threading.CancellationToken cancellationToken) => throw new InvalidOperationException("database down");
+}
 
 internal sealed class FixedLists(LoadedLists? lists) : IScreeningLists
 {
@@ -84,6 +98,24 @@ public sealed class ScreeningFlowTests : IDisposable
         Assert.Contains(cases, c => c.Exact);
         Assert.Contains(cases, c => c.SameCountry == false);
         Assert.Contains(await Records("screened"), r => r.UserId == record.UserId);
+    }
+
+    [Fact]
+    public async Task A_screening_that_fails_at_sign_up_holds_the_account_and_mails_no_code_and_a_later_pass_screens_it()
+    {
+        var lists = new FixedLists(Load());
+        var broken = new ScreeningService(_store, _store, new FailingCases(), lists, _metrics, _zitadel.Time, NullLogger<ScreeningService>.Instance);
+        var service = Service(SignUps(broken));
+
+        await service.StartAsync("putin@example.test", SignInContext.None, Net, default, Request("Vladimir Putin"));
+
+        Assert.Empty(_mailer.Sent);
+        var record = Assert.Single(await _store.ListAsync(default));
+        Assert.Equal((HoldKind.Full, "screening_error"), Hold(record));
+        var healthy = Screening();
+        await healthy.RecheckAsync(default);
+        Assert.Equal(HoldKind.Full, (await _store.FindAsync(record.UserId, default))!.Hold);
+        Assert.NotEmpty(await healthy.QueueAsync(default));
     }
 
     [Fact]
