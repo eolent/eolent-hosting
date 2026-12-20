@@ -78,6 +78,29 @@ public sealed partial class ScreeningService(ISignUpStore store, IComplianceLog 
             if (opened.Count > 0)
             {
                 accounts++;
+            }
+
+            if (record is { Hold: HoldKind.Full, HoldReason: "screening_error" })
+            {
+                // The hold of a failed screening is replaced by what the screening now says: nothing open releases it, an exact match keeps it full, a possible match narrows it to new deployments. It is never released while a case is open.
+                var open = (await cases.ListAsync(record.UserId, cancellationToken)).Where(static c => c.Status == CaseStatus.Open).ToList();
+                if (open.Count == 0)
+                {
+                    await store.SetHoldAsync(record.UserId, HoldKind.None, null, time.GetUtcNow(), cancellationToken);
+                    await log.AppendAsync("hold_released", record.UserId, new { reason = "screening_error", listsVersion = loaded.Version }, cancellationToken);
+                }
+                else if (open.Any(static c => c.Exact))
+                {
+                    await HoldAsync(record.UserId, HoldKind.Full, "screening_exact", cancellationToken);
+                }
+                else
+                {
+                    await log.AppendAsync("held", record.UserId, new { reason = "screening_review", hold = nameof(HoldKind.NewDeployments) }, cancellationToken);
+                    await store.SetHoldAsync(record.UserId, HoldKind.NewDeployments, "screening_review", time.GetUtcNow(), cancellationToken);
+                }
+            }
+            else if (opened.Count > 0)
+            {
                 if (opened.Any(static c => c.Exact))
                 {
                     await HoldAsync(record.UserId, HoldKind.Full, "screening_exact", cancellationToken);
@@ -86,11 +109,6 @@ public sealed partial class ScreeningService(ISignUpStore store, IComplianceLog 
                 {
                     await HoldAsync(record.UserId, HoldKind.NewDeployments, "screening_review", cancellationToken);
                 }
-            }
-            else if (retry && record is { Hold: HoldKind.Full, HoldReason: "screening_error" })
-            {
-                await store.SetHoldAsync(record.UserId, HoldKind.None, null, time.GetUtcNow(), cancellationToken);
-                await log.AppendAsync("hold_released", record.UserId, new { reason = "screening_error", listsVersion = loaded.Version }, cancellationToken);
             }
         }
 
@@ -181,12 +199,12 @@ public sealed partial class ScreeningService(ISignUpStore store, IComplianceLog 
                     Stage = stage,
                     List = list,
                     EntryId = hit.Entry.Id,
-                    MatchedName = hit.MatchedName,
+                    MatchedName = Cut(hit.MatchedName),
                     Score = Math.Round(hit.Score, 3),
                     Exact = hit.Exact,
                     SameCountry = ListsCountry(hit.Entry, record.Country),
-                    ListedCountries = string.Join("; ", hit.Entry.Countries),
-                    BirthDates = string.Join("; ", hit.Entry.BirthDates),
+                    ListedCountries = Cut(string.Join("; ", hit.Entry.Countries)),
+                    BirthDates = Cut(string.Join("; ", hit.Entry.BirthDates)),
                     ListsVersion = loaded.Version,
                     Status = CaseStatus.Open,
                     CreatedAt = time.GetUtcNow(),
@@ -201,6 +219,9 @@ public sealed partial class ScreeningService(ISignUpStore store, IComplianceLog 
 
         return opened;
     }
+
+    // The columns hold 500 characters: a longer listing is cut, never allowed to fail the insert and lose the case.
+    private static string Cut(string text) => text.Length <= 500 ? text : text[..497] + "...";
 
     // The lists name countries in words ("Russia"), the account has a code; compare through the country names.
     private static bool ListsCountry(ListEntry entry, string code)

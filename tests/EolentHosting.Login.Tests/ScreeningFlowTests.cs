@@ -111,6 +111,41 @@ public sealed class ScreeningFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_screening_hold_is_narrowed_by_a_possible_match_and_never_released_while_a_case_is_open()
+    {
+        var screening = Screening();
+        await AccountAsync("e", "Vladimir Vladimirovic Putin");
+        await AccountAsync("f", "Eva Novakova");
+        var now = _zitadel.Time.GetUtcNow();
+        await _store.SetHoldAsync("e", HoldKind.Full, "screening_error", now, default);
+        await _store.SetHoldAsync("f", HoldKind.Full, "screening_error", now, default);
+
+        await screening.RecheckAsync(default);
+        await screening.RecheckAsync(default);
+
+        Assert.Equal((HoldKind.NewDeployments, "screening_review"), Hold(await _store.FindAsync("e", default)));
+        Assert.Equal(HoldKind.None, (await _store.FindAsync("f", default))!.Hold);
+        var queue = await screening.QueueAsync(default);
+        Assert.NotEmpty(queue);
+        Assert.All(queue, static c => Assert.Equal("e", c.UserId));
+    }
+
+    [Fact]
+    public async Task A_very_long_listing_is_cut_to_the_column_instead_of_losing_the_case()
+    {
+        var entry = new ListEntry(SanctionsList.Uk, "LONG1", PartyKind.Person, ["Zed Longlist"], [string.Join("; ", Enumerable.Repeat("Somewhere", 200))], [string.Join("; ", Enumerable.Repeat("1950-01-01", 200))]);
+        var lists = new LoadedLists(new ScreeningIndex([entry]), [new ListInfo(SanctionsList.Uk, 1, "x", _zitadel.Time.GetUtcNow())]);
+        var service = new ScreeningService(_store, _store, _cases, new FixedLists(lists), _metrics, _zitadel.Time, NullLogger<ScreeningService>.Instance);
+        var record = await AccountAsync("long", "Zed Longlist");
+
+        Assert.True(await service.ScreenNewAsync(record, default));
+
+        var kept = Assert.Single(await _cases.ListAsync("long", default));
+        Assert.True(kept.ListedCountries.Length <= 500 && kept.BirthDates.Length <= 500);
+        Assert.Equal(HoldKind.Full, (await _store.FindAsync("long", default))!.Hold);
+    }
+
+    [Fact]
     public async Task An_organisation_is_compared_with_organisations_only()
     {
         var screening = Screening();

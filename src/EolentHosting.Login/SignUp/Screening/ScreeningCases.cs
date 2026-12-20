@@ -172,9 +172,9 @@ internal sealed class EfScreeningCases(IServiceScopeFactory scopes) : IScreening
             await context.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: "23505" })
         {
-            // The same case was added at the same time by another pass: the unique index keeps one.
+            // The same case was added at the same time by another pass: the unique index keeps one. Any other failure goes up, and the account is held as unscreened.
             return false;
         }
     }
