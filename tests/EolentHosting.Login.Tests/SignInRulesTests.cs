@@ -30,7 +30,7 @@ public sealed class SignInRulesTests
     private static SignUpRequest SignUp() => new(new SignUpFacts("Fresh Person", "Fresh s.r.o.", "CZ", null), IPAddress.Parse(Net), "CZ");
 
     private SignInService Service()
-        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log, new SignUpService(_store, _store, new FixedIpCountry("CZ"), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, _log, new SignUpService(_store, _store, new FixedIpCountry("CZ"), new FixedBlocked(), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
 
     private async Task<(SignInService Service, string Attempt)> StartedAsync(string email = Alice, SignInContext? context = null, SignUpRequest? signUp = null)
     {

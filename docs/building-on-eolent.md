@@ -218,3 +218,9 @@ The journal of how this product is built on [Eolent](https://github.com/eolent/e
 - **What:** a sign-up form (`/signup`) that asks for the person's name, the organisation (or "individual") and the country, records the sign-up IP address and its country (DB-IP's free country list), and keeps all of it with the new account in the page's own database, next to an append-only table of records. The plain sign-in start no longer creates people.
 - **Where it differs from the usual shape:** the facts are the page's own tables in `LoginContext`, not a module with a manifest: the page has no tenants and the audit module's entries are manifest-driven, so a free-form record needs a table of its own. The tables are host-level (not tenant-scoped).
 - **Found while building:** creating the account and keeping its facts are two writes at two services; a failure between them must not let the person in without facts, which is what the acceptance step of the sign-in is for.
+
+## Entry 29: the sign-up gate, part 2: blocked countries
+
+- **What:** a blocked list (an installation setting, a JSON file the page re-reads), applied at sign-up by the stated country, the occupied Ukrainian regions and, second, the country of the IP address; a plain refusal that is counted and recorded; and a recheck of every existing account when the list changes, which holds a match fully (no sign-in).
+- **Where it differs from the usual shape:** the page fails closed: without a readable list, sign-up is closed. The recheck is a background service of the page, not a job of the jobs module, because its state is one record (the list version last applied).
+- **Found while building:** records written in the same instant cannot be ordered by time; the version of the list inside the record is what is compared, not the order.

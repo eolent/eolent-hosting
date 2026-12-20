@@ -36,9 +36,17 @@ After the account is created the page keeps the facts in its own database (`sign
 
 **The IP country** comes from the free "IP to Country Lite" list of DB-IP.com (licence Creative Commons Attribution 4.0, no account; the sign-up page carries the attribution). `Login__IpCountryFile` is the CSV (`.csv` or `.csv.gz`; IPv4 and IPv6); the page reads it at the first use and again when the file changes (checked every five minutes), so a monthly download needs no restart. `tools/fetch-ip-country.sh <directory>` downloads the current month. Without a file no address has a country (the signal is off). The list is a second signal, never a proof.
 
+### Blocked countries
+
+`Login__BlockedCountriesFile` is a JSON file, `{"countries": ["RU", ...], "regions": ["crimea", ...]}` (`deploy/login/blocked-countries.json` is the list as decided; its content is a business decision of the operator, to be confirmed by their legal adviser before it is relied on). The page re-reads it when it changes (checked every ten seconds), so **the list changes without a release**. A typo (a code that is not a country, an unknown region) makes the whole file unreadable on purpose, and **while there is no readable list sign-up stays closed**: with no list we do not know what we refuse. The list has a version (a fingerprint of its content).
+
+At sign-up the stated country is checked, for Ukraine the stated region (the occupied regions are listed under `regions`), and, as a second signal, the country of the IP address. A refusal says plainly that we cannot provide the service there (and where to write if it is a mistake: `Login__ContactAddress`), creates nothing, mails nothing, is counted (`blocked_country`, `blocked_ip`) and is written to the records with the reason, the stated country, the address and its country (no name, no e-mail address). The check also runs inside the sign-in service, so a sign-up that skipped the form's check still creates nobody.
+
+**When the list changes**, a background pass (at start and once a minute) applies it to every account's stated country and region: a match is **held fully** at once (`signup_records.Hold` = `Full`, reason `blocked_country`, a `held` record), because a stated country is a fact, not a similarity. A fully held account can sign in neither in the browser nor on the command line (the page refuses at the end, after the code, and tells the person that the account is on hold); only a person lifts a hold. Stopping the applications of a held account and blocking its deployments is for the console and the operator, which read the hold from this table (not built yet; see the plan of the gate).
+
 ## Settings
 
-Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), the lifetimes and limits above.
+Environment variables `Login__<Name>` (see `LoginOptions`): `ZitadelUrl` (the provider's API as this page reaches it), `ZitadelInstanceHost` (its external host name, when the page reaches it by another name), `ServiceKey` or `ServiceKeyFile`, `PublicUrl` (this page's address, used in the link and to check forms), `CookieSecure`, `BehindProxy` (one reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`), `SignUpOpen` (off until sign-up opens), `IpCountryFile` (the IP country list), `BlockedCountriesFile` and `ContactAddress`, the lifetimes and limits above.
 
 ## The mail
 
@@ -53,7 +61,7 @@ The code and the link are queued through the kernel's mail module (`IMailSender.
 | `signups_started_total` | a new person was created |
 | `signups_completed_total` | a new person's first code was confirmed |
 | `logins_total{kind="code"\|"device"\|"staff"}` | a sign-in was finished (browser, command line, staff) |
-| `refused_total{reason=...}` | something was refused: `bad_facts` (the sign-up form's facts), `signup_closed`, `missing_code`, `wrong_code`, `used`, `expired`, `foreign_session`, `no_code_in_session`, `too_many_tries`, `no_attempt`, `foreign_browser`, `rate_address`, `rate_network`, `bad_context`, `bad_origin`, `upstream`, `staff_rule` |
+| `refused_total{reason=...}` | something was refused: `bad_facts` (the sign-up form's facts), `signup_closed`, `blocked_country`, `blocked_ip`, `held`, `missing_code`, `wrong_code`, `used`, `expired`, `foreign_session`, `no_code_in_session`, `too_many_tries`, `no_attempt`, `foreign_browser`, `rate_address`, `rate_network`, `bad_context`, `bad_origin`, `upstream`, `staff_rule` |
 | `mail_queue_failed_total` | the page could not queue the mail (failures after queueing are the mail module's, in its own table and logs) |
 | `upstream_errors_total` | the identity provider did not answer |
 

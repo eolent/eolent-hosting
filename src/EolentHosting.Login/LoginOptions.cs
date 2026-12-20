@@ -35,6 +35,12 @@ public sealed class LoginOptions
     /// <summary>The list of IP address ranges with their countries (DB-IP "IP to Country Lite", a CSV file, <c>.csv</c> or <c>.csv.gz</c>), read at start and again when the file changes. Empty: no address has a country (the IP signal is off).</summary>
     public string IpCountryFile { get; set; } = string.Empty;
 
+    /// <summary>The JSON file with the blocked countries and regions (see <c>deploy/login/blocked-countries.json</c>). It is re-read when it changes, so the list changes without a release. <b>Sign-up stays closed while there is no readable list.</b></summary>
+    public string BlockedCountriesFile { get; set; } = string.Empty;
+
+    /// <summary>The address people are told to write to when a refusal is a mistake (shown in the refusal text). Empty: the sentence is left out.</summary>
+    public string ContactAddress { get; set; } = string.Empty;
+
     /// <summary>How long a started sign-in waits for its code.</summary>
     public TimeSpan AttemptLifetime { get; set; } = TimeSpan.FromMinutes(10);
 

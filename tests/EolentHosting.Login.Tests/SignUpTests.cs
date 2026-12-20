@@ -24,6 +24,12 @@ internal sealed class FixedIpCountry(string? country) : IIpCountryLookup
     public string? CountryOf(IPAddress address) => country;
 }
 
+/// <summary>A blocked list the tests set.</summary>
+internal sealed class FixedBlocked(BlockedList? list = null) : IBlockedCountries
+{
+    public BlockedList? Current { get; set; } = list ?? new BlockedList(["RU", "CN"], ["crimea", "donetsk"]);
+}
+
 /// <summary>S1: the facts a sign-up asks for, the IP country list, and where the facts are kept.</summary>
 public sealed class SignUpTests
 {
@@ -38,7 +44,7 @@ public sealed class SignUpTests
     public SignUpTests() => _store = new InMemorySignUpStore(_zitadel.Time);
 
     private SignInService Service()
-        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(_store, _store, new FixedIpCountry("DE"), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+        => new(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(_store, _store, new FixedIpCountry("DE"), new FixedBlocked(), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
 
     [Fact]
     public void Facts_need_a_name_an_organisation_or_individual_and_a_country_on_the_list()
@@ -181,7 +187,15 @@ public sealed class SignUpPageTests : IAsyncLifetime
     private const string Origin = "https://login.example.test";
     private readonly FakeZitadel _zitadel = new();
     private readonly FakeMailer _mailer = new();
+    private static readonly string BlockedFile = WriteBlockedFile();
     private WebApplication _app = null!;
+
+    private static string WriteBlockedFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "blocked-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, "{\"countries\":[\"RU\",\"CN\"],\"regions\":[\"crimea\"]}");
+        return path;
+    }
 
     public async Task InitializeAsync() => _app = await StartAsync(open: true);
 
@@ -191,7 +205,7 @@ public sealed class SignUpPageTests : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false", ["Login:BlockedCountriesFile"] = BlockedFile });
         builder.Services.AddLoginPage(builder.Configuration);
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);

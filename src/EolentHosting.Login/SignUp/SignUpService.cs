@@ -1,13 +1,34 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace EolentHosting.Login.SignUp;
 
 /// <summary>A sign-up as the page hands it to the sign-in: the facts, the address it came from and that address's country.</summary>
 public sealed record SignUpRequest(SignUpFacts Facts, IPAddress Ip, string? IpCountry);
+
+/// <summary>The outcome of the checks before an account is created.</summary>
+public enum SignUpVerdict
+{
+    /// <summary>Nothing stops it.</summary>
+    Allowed,
+
+    /// <summary>The stated country is blocked.</summary>
+    BlockedCountry,
+
+    /// <summary>The stated Ukrainian region is blocked (occupied).</summary>
+    BlockedRegion,
+
+    /// <summary>The country of the IP address is blocked.</summary>
+    BlockedIp,
+
+    /// <summary>There is no blocked list, so nothing can be allowed.</summary>
+    NoList,
+}
 
 /// <summary>The checks and the records of a sign-up. The checks run before the person exists at the identity provider and before any code is mailed.</summary>
 public sealed partial class SignUpService
@@ -17,16 +38,118 @@ public sealed partial class SignUpService
     private readonly IIpCountryLookup _ips;
     private readonly TimeProvider _time;
     private readonly ILogger<SignUpService> _logger;
+    private readonly IBlockedCountries _blocked;
+    private readonly LoginOptions _options;
 
     /// <summary>Creates the service.</summary>
-    public SignUpService(ISignUpStore store, IComplianceLog log, IIpCountryLookup ips, TimeProvider time, ILogger<SignUpService> logger)
+    public SignUpService(ISignUpStore store, IComplianceLog log, IIpCountryLookup ips, IBlockedCountries blocked, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignUpService> logger)
     {
+        _blocked = blocked;
+        _options = options.Value;
         _store = store;
         _log = log;
         _ips = ips;
         _time = time;
         _logger = logger;
     }
+
+    /// <summary>Whether the sign-up form is available: sign-up is switched on and there is a readable blocked list (without one we do not know what we refuse, so it stays closed).</summary>
+    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null;
+
+    /// <summary>The blocked list as it is now, or null.</summary>
+    public BlockedList? BlockedNow => _blocked.Current;
+
+    /// <summary>The address to write to when a refusal is a mistake (may be empty).</summary>
+    public string ContactAddress => _options.ContactAddress;
+
+    /// <summary>Applies the blocked list to a sign-up: by the stated country and region, and, as a second signal, by the country of the IP address. Nothing is recorded.</summary>
+    public SignUpVerdict Evaluate(SignUpRequest request)
+    {
+        if (_blocked.Current is not { } list)
+        {
+            return SignUpVerdict.NoList;
+        }
+
+        var facts = request.Facts;
+        if (list.Countries.Contains(facts.Country))
+        {
+            return SignUpVerdict.BlockedCountry;
+        }
+
+        if (list.BlocksStated(facts.Country, facts.Region))
+        {
+            return SignUpVerdict.BlockedRegion;
+        }
+
+        return list.BlocksIp(request.IpCountry) ? SignUpVerdict.BlockedIp : SignUpVerdict.Allowed;
+    }
+
+    /// <summary>Applies the list and, when it refuses, records the attempt (the reason, the stated country, the address and its country: no name, no e-mail address) and logs the reason only.</summary>
+    public async Task<SignUpVerdict> CheckAsync(SignUpRequest request, CancellationToken cancellationToken)
+    {
+        var verdict = Evaluate(request);
+        if (verdict is SignUpVerdict.Allowed or SignUpVerdict.NoList)
+        {
+            return verdict;
+        }
+
+        LogRefused(_logger, verdict);
+        try
+        {
+            await _log.AppendAsync("refused", null, new { reason = verdict.ToString(), country = request.Facts.Country, region = request.Facts.Region, ip = request.Ip.ToString(), ipCountry = request.IpCountry }, cancellationToken);
+        }
+#pragma warning disable CA1031 // The refusal stands whether or not it could be recorded.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            LogRecordFailed(_logger);
+        }
+
+        return verdict;
+    }
+
+    /// <summary>Whether the account is fully held (it cannot sign in).</summary>
+    public async Task<bool> IsHeldFullyAsync(string userId, CancellationToken cancellationToken)
+        => await _store.FindAsync(userId, cancellationToken) is { Hold: HoldKind.Full };
+
+    /// <summary>
+    /// Applies the blocked list to every account when the list has changed since it was last applied: an account whose stated country (or region) is now blocked is held fully at once (a country is a fact, not a similarity), with a record.
+    /// Returns how many accounts were newly held; -1 when there is no list or it is unchanged.
+    /// </summary>
+    public async Task<int> RecheckBlockedAsync(CancellationToken cancellationToken)
+    {
+        if (_blocked.Current is not { } list)
+        {
+            return -1;
+        }
+
+        if (await _log.LatestAsync("blocked_list_applied", cancellationToken) is { } last && last.Json.Contains(list.Version, StringComparison.Ordinal))
+        {
+            return -1;
+        }
+
+        var held = 0;
+        foreach (var record in await _store.ListAsync(cancellationToken))
+        {
+            if (record.Hold == HoldKind.Full || !list.BlocksStated(record.Country, record.Region))
+            {
+                continue;
+            }
+
+            if (await _store.SetHoldAsync(record.UserId, HoldKind.Full, "blocked_country", _time.GetUtcNow(), cancellationToken))
+            {
+                held++;
+                await _log.AppendAsync("held", record.UserId, new { reason = "blocked_country", country = record.Country, region = record.Region, listVersion = list.Version }, cancellationToken);
+            }
+        }
+
+        await _log.AppendAsync("blocked_list_applied", null, new { version = list.Version, held }, cancellationToken);
+        LogRechecked(_logger, held);
+        return held;
+    }
+
+    /// <summary>All accounts' facts.</summary>
+    public Task<IReadOnlyList<SignUpRecord>> ListAsync(CancellationToken cancellationToken) => _store.ListAsync(cancellationToken);
 
     /// <summary>The country of the address, from the list.</summary>
     public string? IpCountryOf(IPAddress ip) => _ips.CountryOf(ip);
@@ -68,6 +191,12 @@ public sealed partial class SignUpService
 
     /// <summary>The facts kept for an account, or null.</summary>
     public Task<SignUpRecord?> FindAsync(string userId, CancellationToken cancellationToken) => _store.FindAsync(userId, cancellationToken);
+
+    [LoggerMessage(EventId = 11, Level = LogLevel.Information, Message = "signup_refused {Verdict}")]
+    private static partial void LogRefused(ILogger logger, SignUpVerdict verdict);
+
+    [LoggerMessage(EventId = 12, Level = LogLevel.Information, Message = "blocked_list_applied held={Held}")]
+    private static partial void LogRechecked(ILogger logger, int held);
 
     [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "signup_record_failed")]
     private static partial void LogRecordFailed(ILogger logger);

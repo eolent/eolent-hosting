@@ -56,4 +56,26 @@ public sealed class SignUpDatabaseTests(LoginPostgres postgres)
         Assert.Contains("append-only", truncate.ToString(), StringComparison.Ordinal);
         Assert.Single(await context.Records.ToListAsync());
     }
+
+    [Fact]
+    public async Task A_hold_is_set_listed_and_the_latest_record_of_a_kind_is_found()
+    {
+        await using var provider = await postgres.MigratedAsync("signup_hold");
+        var store = provider.GetRequiredService<ISignUpStore>();
+        var log = provider.GetRequiredService<IComplianceLog>();
+        var at = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+        await store.SaveAsync(new SignUpRecord { UserId = "u1", Email = "a@example.test", Name = "A", Country = "CN", SignUpIp = "203.0.113.7", CreatedAt = at }, default);
+
+        Assert.Equal(HoldKind.None, (await store.ListAsync(default)).Single().Hold);
+        Assert.True(await store.SetHoldAsync("u1", HoldKind.Full, "blocked_country", at, default));
+        Assert.False(await store.SetHoldAsync("nobody", HoldKind.Full, "x", at, default));
+        var held = (await store.ListAsync(default)).Single();
+        Assert.Equal((HoldKind.Full, "blocked_country", (DateTimeOffset?)at), (held.Hold, held.HoldReason, held.HoldAt));
+
+        await log.AppendAsync("blocked_list_applied", null, new { version = "one" }, default);
+        await Task.Delay(20);
+        await log.AppendAsync("blocked_list_applied", null, new { version = "two" }, default);
+        Assert.Contains("two", (await log.LatestAsync("blocked_list_applied", default))!.Json, StringComparison.Ordinal);
+        Assert.Null(await log.LatestAsync("nothing", default));
+    }
 }
