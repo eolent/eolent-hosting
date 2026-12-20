@@ -146,7 +146,8 @@ namespace EolentHosting.Login
                 headers.CacheControl = "no-store";
                 headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
                 headers["X-Content-Type-Options"] = "nosniff";
-                headers["Referrer-Policy"] = "no-referrer";
+                // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on a form post and the origin check refuses it. Nothing is sent to other sites either way.
+                headers["Referrer-Policy"] = "same-origin";
                 headers["X-Frame-Options"] = "DENY";
                 await next();
             });
