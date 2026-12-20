@@ -37,6 +37,9 @@ public interface IZitadelApi
     /// <summary>Creates a person with a verified address and the e-mail code registered; the user id, or null when it could not (the address is taken).</summary>
     Task<string?> CreatePersonAsync(string email, CancellationToken cancellationToken);
 
+    /// <summary>Registers the e-mail code for a person who has none (a person whose creation stopped half way); true when it is registered now or already was.</summary>
+    Task<bool> EnsureOtpEmailAsync(string userId, CancellationToken cancellationToken);
+
     /// <summary>Finishes an OIDC authorization request with the session; the address to send the browser to, or null.</summary>
     Task<string?> FinalizeAuthRequestAsync(string authRequestId, SessionRef session, CancellationToken cancellationToken);
 
