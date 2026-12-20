@@ -53,6 +53,12 @@ if (args.Contains("--cases", StringComparer.Ordinal) || args.Contains("--decide"
     return await EolentHosting.Login.SignUp.Screening.CasesCommand.RunAsync(args, app.Services, Console.Out, Console.Error);
 }
 
+// `--export <user id>` (or `--export-unattached`) writes the records kept about an account (facts, checks, holds, decisions, acceptances) as JSON to the standard output.
+if (args.Contains("--export", StringComparer.Ordinal) || args.Contains("--export-unattached", StringComparer.Ordinal))
+{
+    return await EolentHosting.Login.SignUp.Screening.ExportCommand.RunAsync(args, app.Services, Console.Out, Console.Error);
+}
+
 await app.RunAsync();
 return 0;
 

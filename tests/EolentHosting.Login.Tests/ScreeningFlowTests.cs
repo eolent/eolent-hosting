@@ -363,6 +363,41 @@ public sealed class ScreeningFlowTests : IDisposable
         Assert.Contains("Usage", error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_export_of_an_account_lists_its_facts_checks_holds_and_decisions_as_json()
+    {
+        var screening = Screening();
+        var signUps = SignUps(screening);
+        var service = Service(signUps);
+        await service.StartAsync("putin@example.test", SignInContext.None, Net, default, Request("Vladimir Putin"));
+        var userId = (await _store.ListAsync(default)).Single().UserId;
+        var id = (await screening.QueueAsync(default))[0].Id;
+        await screening.DecideAsync(id, Decision.Confirm, "David", "same person", default);
+        await signUps.CheckAsync(Request("Ivan", country: "RU"), default);
+        var services = new ServiceCollection();
+        services.AddSingleton(screening);
+        services.AddSingleton(signUps);
+        services.AddSingleton<IComplianceLog>(_store);
+        await using var provider = services.BuildServiceProvider();
+
+        var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        var error = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(0, await ExportCommand.RunAsync(["--export", userId], provider, output, error));
+        using var json = System.Text.Json.JsonDocument.Parse(output.ToString());
+        var kinds = json.RootElement.GetProperty("records").EnumerateArray().Select(static r => r.GetProperty("Kind").GetString()).ToList();
+        Assert.Contains("signup", kinds);
+        Assert.Contains("screening_case", kinds);
+        Assert.Contains("held", kinds);
+        Assert.Contains("screening_decision", kinds);
+        Assert.Equal("Vladimir Putin", json.RootElement.GetProperty("account").GetProperty("Name").GetString());
+        Assert.True(json.RootElement.GetProperty("cases").GetArrayLength() > 0);
+
+        Assert.Equal(1, await ExportCommand.RunAsync(["--export", "nobody"], provider, output, error));
+        var refused = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(0, await ExportCommand.RunAsync(["--export-unattached"], provider, refused, error));
+        Assert.Contains("refused", refused.ToString(), StringComparison.Ordinal);
+    }
+
     private static (HoldKind, string?) Hold(SignUpRecord? record) => (record!.Hold, record.HoldReason);
 
     private Task<ComplianceRecord[]> Records(string kind) => Task.FromResult<ComplianceRecord[]>([.. _store.Log.Where(r => r.Kind == kind)]);

@@ -39,3 +39,16 @@ dotnet EolentHosting.Login.dll --decide <case id> clear|confirm --by "<name>" --
 ```
 
 `--cases` exits 2 while cases are open. The person who was held is not told by the page; they are contacted by e-mail by the person who decides.
+
+## The records and their export
+
+Everything the gate does is a record in `compliance_records` of the page's database: the sign-up, each acceptance (the exact text shown, the answers, the time, the address and its country, the verified identity), refused attempts (the reason, the stated country, the address; no name, no e-mail address), each screening (the version of the lists), each case, hold, release and decision (who decided and why), and each application of a changed blocked list. The table is append-only against the page: triggers in the database refuse an update, a delete and a truncate from the page's own role, so a fault or an attack in the page cannot change a record. The table's owner (the migration role, never the page's) can disable or drop those triggers, so this is a protection against the page, not against the owner. The records are kept five years from the entry (the attorney confirms the period); nothing deletes them before. Expiry after that is done by the owner, in one transaction that disables the trigger, deletes the rows older than the period, enables it again and writes a record of the purge (the period, the count and who ran it); the page has no purge of its own.
+
+```bash
+dotnet EolentHosting.Login.dll --export <user id>        # facts, hold, cases and every record about one account, as JSON
+dotnet EolentHosting.Login.dll --export-unattached      # the records about nobody: refused attempts, list changes
+```
+
+The export holds personal data: it goes to the person who asked for it (an authority, or a customer's questionnaire) and is not kept elsewhere.
+
+**What the page does not do:** it refuses sign-in only for a *fully* held account. Whoever runs applications (the Console and the operator) has to read the hold of an account, `signup_records.Hold`, to stop applications and to block new deployments; that is not part of the page.
