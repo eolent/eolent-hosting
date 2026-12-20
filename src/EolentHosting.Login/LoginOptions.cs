@@ -44,6 +44,9 @@ public sealed class LoginOptions
     /// <summary>The text file with the terms of service. <b>Empty or missing means there are no terms in force:</b> sign-up stays closed and nobody is asked to accept anything. The text goes live only when the file has content, which is the operator's decision.</summary>
     public string TermsFile { get; set; } = string.Empty;
 
+    /// <summary>True (the default) when a new person's name is screened against the sanctions lists and sign-up stays closed without them. False switches the name screening off: sign-up then needs no lists, and the country checks and the two statements are all that is applied. A temporary state for an operator who cannot get the lists yet.</summary>
+    public bool ScreeningEnabled { get; set; } = true;
+
     /// <summary>The directory with the sanctions lists (<c>eu.xml</c>, <c>uk.xml</c>, <c>sdn.csv</c>, <c>alt.csv</c>, <c>add.csv</c>; see <c>docs/screening.md</c>). <b>Sign-up stays closed while the lists are not all loaded and fresh.</b></summary>
     public string ScreeningDirectory { get; set; } = string.Empty;
 

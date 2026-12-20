@@ -52,3 +52,8 @@ dotnet EolentHosting.Login.dll --export-unattached      # the records about nobo
 The export holds personal data: it goes to the person who asked for it (an authority, or a customer's questionnaire) and is not kept elsewhere.
 
 **What the page does not do:** it refuses sign-in only for a *fully* held account. Whoever runs applications (the Console and the operator) has to read the hold of an account, `signup_records.Hold`, to stop applications and to block new deployments; that is not part of the page.
+
+
+## Switching the name screening off (temporary)
+
+`Login__ScreeningEnabled=false` switches the screening of names off: sign-up then needs no lists, nobody is screened, and the rechecking pass has nothing to do. Everything else of the gate stays: the blocked-countries list (the stated country and region, and the country of the network address), the terms, the privacy notice and the two statements (the first one is the person's own declaration about sanctions lists). It is a temporary state for an operator who cannot get the lists yet; accounts created in it are screened by the normal pass once the lists are there and the setting is back to true (the default). Say so in the terms and the privacy notice: they must not claim a check that is not done.
