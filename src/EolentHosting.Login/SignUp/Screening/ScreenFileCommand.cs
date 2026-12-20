@@ -61,7 +61,7 @@ public static class ScreenFileCommand
             return 1;
         }
 
-        List<(int Line, string Label, string Name, string? Organisation, string Country)> rows;
+        List<(int Line, string Label, string Name, string? Organisation, string Country, string Region)> rows;
         try
         {
             rows = ReadAccounts(accounts);
@@ -74,7 +74,7 @@ public static class ScreenFileCommand
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Lists loaded: {string.Join(", ", loaded.Infos.Select(static i => $"{i.List} {i.Entries}"))} entries (version {loaded.Version}); the oldest file is from {loaded.OldestFile:yyyy-MM-dd}."));
         var review = 0;
-        foreach (var (line, label, name, organisation, countryText) in rows)
+        foreach (var (line, label, name, organisation, countryText, region) in rows)
         {
             var country = Countries.Normalize(countryText);
             var findings = new List<string>();
@@ -85,6 +85,14 @@ public static class ScreenFileCommand
             else if (blocked.Countries.Contains(country))
             {
                 findings.Add($"BLOCKED COUNTRY {country}");
+            }
+            else if (country == "UA" && blocked.BlocksStated(country, region.Length == 0 ? null : region.ToLowerInvariant()))
+            {
+                findings.Add($"BLOCKED REGION {region}");
+            }
+            else if (country == "UA" && region.Length == 0 && blocked.Regions.Count > 0)
+            {
+                findings.Add("UA: the export has no region, so the occupied-region rule cannot be checked; look at the account");
             }
 
             foreach (var hit in loaded.Index.Search(name, PartyKind.Person))
@@ -131,7 +139,7 @@ public static class ScreenFileCommand
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
     }
 
-    private static List<(int Line, string Label, string Name, string? Organisation, string Country)> ReadAccounts(string path)
+    private static List<(int Line, string Label, string Name, string? Organisation, string Country, string Region)> ReadAccounts(string path)
     {
         var lines = File.ReadAllLines(path, Encoding.UTF8);
         if (lines.Length == 0)
@@ -142,7 +150,8 @@ public static class ScreenFileCommand
         var header = Split(lines[0]).Select(static h => h.Trim().ToLowerInvariant()).ToList();
         int Column(string name) => header.IndexOf(name) is var i and >= 0 ? i : throw new InvalidDataException($"The accounts file has no column '{name}' (expected label,name,organisation,country).");
         var (label, name, organisation, country) = (Column("label"), Column("name"), Column("organisation"), Column("country"));
-        var rows = new List<(int, string, string, string?, string)>();
+        var regionColumn = header.IndexOf("region");
+        var rows = new List<(int, string, string, string?, string, string)>();
         for (var i = 1; i < lines.Length; i++)
         {
             if (string.IsNullOrWhiteSpace(lines[i]))
@@ -153,7 +162,7 @@ public static class ScreenFileCommand
             var cells = Split(lines[i]);
             string Cell(int column) => column < cells.Count ? cells[column].Trim() : string.Empty;
             var org = Cell(organisation);
-            rows.Add((i + 1, Cell(label), Cell(name), org.Length == 0 || org.Equals("individual", StringComparison.OrdinalIgnoreCase) ? null : org, Cell(country)));
+            rows.Add((i + 1, Cell(label), Cell(name), org.Length == 0 || org.Equals("individual", StringComparison.OrdinalIgnoreCase) ? null : org, Cell(country), regionColumn >= 0 ? Cell(regionColumn) : string.Empty));
         }
 
         return rows;

@@ -12,7 +12,7 @@ A possible match is a reason for a person to look, never a verdict. The report o
 
 ## The one-time check of existing accounts (no network, no database)
 
-An operator exports the accounts as a CSV with the header `label,name,organisation,country` (the label is the operator's own key, an empty organisation or `individual` means a person) and runs, on the machine where the files are:
+An operator exports the accounts as a CSV with the header `label,name,organisation,country` (the label is the operator's own key, an empty organisation or `individual` means a person; an optional `region` column holds the region of Ukraine, and a Ukrainian account without it is sent to review) and runs, on the machine where the files are:
 
 ```bash
 tools/fetch-sanctions-lists.sh ./lists                 # then put eu.xml into ./lists

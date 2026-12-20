@@ -328,4 +328,38 @@ public sealed class ScreeningTests
             Directory.Delete(missing, true);
         }
     }
+
+    [Fact]
+    public void A_ukrainian_account_is_checked_against_the_occupied_regions_or_sent_to_review_without_one()
+    {
+        var dir = Directory.CreateTempSubdirectory("screen-ua").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "uk.xml"), UkXml);
+            File.WriteAllText(Path.Combine(dir, "eu.xml"), EuXml);
+            File.WriteAllText(Path.Combine(dir, "sdn.csv"), SdnCsv);
+            File.WriteAllText(Path.Combine(dir, "alt.csv"), AltCsv);
+            File.WriteAllText(Path.Combine(dir, "add.csv"), AddCsv);
+            var blocked = Path.Combine(dir, "blocked.json");
+            File.WriteAllText(blocked, "{\"countries\":[\"RU\"],\"regions\":[\"crimea\"]}");
+            var small = new ListLoader.Minimums(1, 1, 1);
+            string Run(string csv)
+            {
+                var accounts = Path.Combine(dir, "accounts.csv");
+                File.WriteAllText(accounts, csv);
+                var output = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+                ScreenFileCommand.Run(["--screen-file", accounts, "--lists", dir, "--blocked", blocked], output, new StringWriter(System.Globalization.CultureInfo.InvariantCulture), small);
+                return output.ToString();
+            }
+
+            var withRegion = Run("label,name,organisation,country,region\n1,Olga A,,UA,crimea\n2,Olga B,,UA,other\n");
+            Assert.Contains("BLOCKED REGION crimea", withRegion, StringComparison.Ordinal);
+            Assert.Contains("line 3 [2] OK", withRegion, StringComparison.Ordinal);
+            Assert.Contains("no region", Run("label,name,organisation,country\n1,Olga A,,UA\n"), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }
