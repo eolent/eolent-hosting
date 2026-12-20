@@ -77,10 +77,24 @@ internal sealed class FakeZitadel : IZitadelApi
         return Task.FromResult<SessionRef?>(new SessionRef(session.Id, session.Token));
     }
 
+    public HashSet<string> UsersWithoutCode { get; } = [];
+
+    public Task<bool> EnsureOtpEmailAsync(string userId, CancellationToken cancellationToken)
+    {
+        Calls.Add("ensure-otp");
+        Check();
+        UsersWithoutCode.Remove(userId);
+        return Task.FromResult(true);
+    }
+
     public Task<Challenge?> ChallengeOtpEmailAsync(string sessionId, CancellationToken cancellationToken)
     {
         Calls.Add("challenge");
         Check();
+        if (UsersWithoutCode.Contains(_sessions[sessionId].UserId))
+        {
+            return Task.FromResult<Challenge?>(null);
+        }
         var session = _sessions[sessionId];
         session.Code = (10000000 + (Interlocked.Increment(ref _counter) * 7919 % 89999999)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         session.Token = "t" + Interlocked.Increment(ref _counter);
