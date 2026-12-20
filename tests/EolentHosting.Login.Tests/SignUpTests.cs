@@ -173,9 +173,9 @@ public sealed class SignUpTests
     public async Task When_the_facts_cannot_be_kept_no_code_is_mailed_for_the_new_account()
     {
         var failing = new FailingStore(_zitadel.Time);
-        var service = new SignInService(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(failing, failing, new FixedIpCountry("DE"), new FixedBlocked(), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
+        var service = new SignInService(_zitadel, _mailer, _metrics, Options.Create(_options), _zitadel.Time, NullLogger<SignInService>.Instance, new SignUpService(failing, failing, new FixedIpCountry("DE"), new FixedBlocked(), new FixedTerms(FixedTerms.Document), Options.Create(_options), _zitadel.Time, NullLogger<SignUpService>.Instance)) { MinimumStartTime = TimeSpan.Zero };
 
-        var started = await service.StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(new SignUpFacts("Eva", null, "CZ", null), IPAddress.Parse(Net), "DE"));
+        var started = await service.StartAsync("eva@example.test", SignInContext.None, Net, default, new SignUpRequest(new SignUpFacts("Eva", null, "CZ", null), IPAddress.Parse(Net), "DE", new Ticks(true, true, true)));
 
         Assert.NotNull(started.AttemptId);
         Assert.Empty(_mailer.Sent);
@@ -329,6 +329,11 @@ internal sealed class FailingStore(TimeProvider time) : ISignUpStore, IComplianc
     }
 
     public Task<ComplianceRecord?> LatestAsync(string kind, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    public Task<bool> SetAcceptanceAsync(string userId, string? termsVersion, string? statementsVersion, DateTimeOffset at, CancellationToken cancellationToken)
     {
         throw new NotImplementedException();
     }
