@@ -58,6 +58,8 @@ public sealed class ProxyTests
             	redir https://shop.apps.example.org{uri} permanent
             }
 
+            import /etc/caddy/static/*.caddy
+
             """.ReplaceLineEndings("\n"),
             file);
 
