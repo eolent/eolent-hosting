@@ -82,7 +82,7 @@ It follows the deployment (progress step names appear on the error stream) and e
 
 **7. The other options.** `eolent deploy --no-wait` (returns when the deployment has started, the id is in `--json` as `data.deploymentId`), `--dry-run` (changes nothing), `--json` (one report on stdout), a wrong name (`--app Console`: exit code 2).
 
-**8. The tool server.** The template's `.mcp.json` starts the released tool (`dnx Eolent.Cli@0.2.0-alpha.13 ...`), which has `deploy` and `login_status`; no change is needed.
+**8. The tool server.** The template's `.mcp.json` starts the released tool (`dnx Eolent.Cli@0.2.0-alpha.13 ...`), which should have `deploy` and `login_status`; no change is needed. This has not been run on the released tool yet (see the end of this guide): if the tools are missing, say so.
 
 Then an agent in the application's folder gets the tools. Ask the agent whether the command line is signed in (the tool `login_status`) and to deploy (the tool `deploy`; it follows the deployment for up to 10 minutes). A secret is given by name and read from the environment of the tool server, never from a message.
 
@@ -92,9 +92,9 @@ Exit codes of `deploy`: 0 online (or started with `--no-wait`), 1 failed, 2 wron
 
 ## What has been run already, and what not
 
-Run against a local Console (this repository at `main`), a stand-in identity provider with the device flow and a fake operator: login, status, logout, token renewal after the access token ended (refresh token rotated), `EOLENT_TOKEN` with `EOLENT_SERVER`, a refusal of a non-https address, the first deploy with the settings answer, the deploy with values, a second release, a failed build with its log, `--no-wait`, `--dry-run`, `--no-create`, the tool server's `login_status` and `deploy` (a secret from the environment reached no log), the address of a deployed application.
+Run with a build of the command line packed from `eolent-dotnet` `main` at the time (not the released 0.2.0-alpha.13 package), against a local Console (this repository at `main`), a stand-in identity provider with the device flow and a fake operator: login, status, logout, token renewal after the access token ended (refresh token rotated), `EOLENT_TOKEN` with `EOLENT_SERVER`, a refusal of a non-https address, the first deploy with the settings answer, the deploy with values, a second release, a failed build with its log, `--no-wait`, `--dry-run`, `--no-create`, the tool server's `login_status` and `deploy` (a secret from the environment reached no log), the address of a deployed application.
 
-**Not run:** the real identity provider (Entra) and its device flow; the real operator and engine (an actual build, migration and routing); the Console behind the shared proxy; a deployment of a real application over the network.
+**Not run:** the released 0.2.0-alpha.13 package itself, including its tool server (`login_status`, `deploy`); the real identity provider (Entra) and its device flow; the real operator and engine (an actual build, migration and routing); the Console behind the shared proxy; a deployment of a real application over the network.
 
 ## If something fails: what to send back
 
