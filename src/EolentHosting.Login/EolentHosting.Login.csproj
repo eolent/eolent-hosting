@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>EolentHosting.Login</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <Description>The login page: a platform service, a host-level application of its own. It signs a person in only through the session API of the identity provider.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EolentHosting.Login.Tests" />
+  </ItemGroup>
+
+</Project>

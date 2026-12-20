@@ -1,0 +1,85 @@
+using System;
+using System.IO;
+using System.Net.Http.Headers;
+using EolentHosting.Login;
+using EolentHosting.Login.SignIn;
+using EolentHosting.Login.Web;
+using EolentHosting.Login.Zitadel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+// The login page: a platform service of its own (never a customer application). It signs a person in only through the identity provider's session API and holds the key to it.
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddLoginPage(builder.Configuration);
+var app = builder.Build();
+app.UseLoginPage();
+await app.RunAsync();
+
+namespace EolentHosting.Login
+{
+    /// <summary>The wiring of the page, shared by the program and the tests.</summary>
+    public static class LoginWiring
+    {
+        /// <summary>Adds the page's services. The tests replace <see cref="IZitadelApi"/> and <see cref="ICodeMailer"/>.</summary>
+        public static IServiceCollection AddLoginPage(this IServiceCollection services, IConfiguration configuration)
+        {
+            services.AddOptions<LoginOptions>().Bind(configuration.GetSection("Login"));
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<LoginMetrics>();
+            services.AddSingleton<SignInService>();
+            services.AddSingleton<ICodeMailer, NoMailer>();
+            services.AddHttpClient<IZitadelApi, ZitadelApi>((provider, http) =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                if (!Uri.TryCreate(options.ZitadelUrl, UriKind.Absolute, out var url))
+                {
+                    throw new InvalidOperationException("Set Login:ZitadelUrl to the address of the identity provider's API.");
+                }
+
+                http.BaseAddress = url;
+                http.Timeout = TimeSpan.FromSeconds(10);
+                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ServiceKey(options));
+                if (!string.IsNullOrEmpty(options.ZitadelInstanceHost))
+                {
+                    http.DefaultRequestHeaders.Add("x-zitadel-instance-host", options.ZitadelInstanceHost);
+                }
+            });
+            return services;
+        }
+
+        /// <summary>Adds the middleware and the routes of the page.</summary>
+        public static WebApplication UseLoginPage(this WebApplication app)
+        {
+            var options = app.Services.GetRequiredService<IOptions<LoginOptions>>().Value;
+            if (options.BehindProxy)
+            {
+                var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost, ForwardLimit = 1 };
+                forwarded.KnownIPNetworks.Clear();
+                forwarded.KnownProxies.Clear();
+                app.UseForwardedHeaders(forwarded);
+            }
+
+            app.Use(async (context, next) =>
+            {
+                var headers = context.Response.Headers;
+                headers.CacheControl = "no-store";
+                headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["Referrer-Policy"] = "no-referrer";
+                headers["X-Frame-Options"] = "DENY";
+                await next();
+            });
+            app.MapLogin();
+            return app;
+        }
+
+        private static string ServiceKey(LoginOptions options)
+        {
+            var key = !string.IsNullOrWhiteSpace(options.ServiceKey) ? options.ServiceKey : !string.IsNullOrWhiteSpace(options.ServiceKeyFile) ? File.ReadAllText(options.ServiceKeyFile) : string.Empty;
+            return string.IsNullOrWhiteSpace(key) ? throw new InvalidOperationException("Set Login:ServiceKey or Login:ServiceKeyFile (the service key of this page).") : key.Trim();
+        }
+    }
+}
