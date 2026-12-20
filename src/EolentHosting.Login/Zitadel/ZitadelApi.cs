@@ -119,6 +119,11 @@ internal sealed class ZitadelApi(HttpClient http) : IZitadelApi
         {
             throw new ZitadelUnavailableException("The identity provider could not be reached.", exception);
         }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The client's own timeout: a provider that hangs is "unavailable", not a failure of the page. The caller's cancellation still propagates.
+            throw new ZitadelUnavailableException("The identity provider did not answer in time.", exception);
+        }
 
         using (response)
         {
