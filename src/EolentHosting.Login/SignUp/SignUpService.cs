@@ -268,6 +268,12 @@ public sealed partial class SignUpService
             return AcceptOutcome.NothingToAccept;
         }
 
+        if (!HasIssuer)
+        {
+            // The record would not say which provider verified the person: the step is refused, not lifted.
+            return AcceptOutcome.Incomplete;
+        }
+
         if ((pending.HasFlag(Pending.Terms) && !ticks.Terms) || (pending.HasFlag(Pending.Statements) && !(ticks.Statement1 && ticks.Statement2)) || (pending.HasFlag(Pending.Facts) && facts is null))
         {
             return AcceptOutcome.Incomplete;

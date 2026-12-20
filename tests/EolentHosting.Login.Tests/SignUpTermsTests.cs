@@ -145,7 +145,7 @@ public sealed class SignUpTermsTests
     }
 
     [Fact]
-    public void Sign_up_stays_closed_without_the_issuer_that_every_acceptance_names()
+    public async Task Sign_up_stays_closed_without_the_issuer_that_every_acceptance_names()
     {
         var signUps = SignUps();
         Assert.True(signUps.IsOpen);
@@ -154,6 +154,8 @@ public sealed class SignUpTermsTests
 
         Assert.False(signUps.IsOpen);
         Assert.Equal(SignUpVerdict.NoTerms, signUps.Evaluate(new SignUpRequest(new SignUpFacts("Eva", "Acme", "CZ", null), IPAddress.Parse(Net), "DE", All)));
+        var facts = new SignUpFacts("Old Timer", null, "CZ", null);
+        Assert.Equal(AcceptOutcome.Incomplete, await signUps.AcceptAsync("u1", "old@example.test", Pending.Facts | Pending.Terms | Pending.Statements, facts, All, IPAddress.Parse(Net), "DE", default));
     }
 
     [Fact]
