@@ -1,0 +1,61 @@
+using System;
+
+namespace EolentHosting.Login;
+
+/// <summary>The settings of the login page (configuration section <c>Login</c>; environment variables <c>Login__...</c>). The service key and the signing key of the targets are secrets: give them as <c>...File</c> paths, never in a file of the repository.</summary>
+public sealed class LoginOptions
+{
+    /// <summary>The address of the identity provider's API as this page reaches it (inside the server's network), for example <c>http://zitadel:8080</c>.</summary>
+    public string ZitadelUrl { get; set; } = string.Empty;
+
+    /// <summary>The host name the identity provider knows itself by (its external domain, with the port when it is not the default), sent as <c>x-zitadel-instance-host</c> when the page reaches it by another name. Empty: not sent.</summary>
+    public string ZitadelInstanceHost { get; set; } = string.Empty;
+
+    /// <summary>The service key of this page (a machine user with the instance role <c>IAM_LOGIN_CLIENT</c>); held by this page only.</summary>
+    public string ServiceKey { get; set; } = string.Empty;
+
+    /// <summary>A file that holds the service key (Docker secret); used when <see cref="ServiceKey"/> is empty.</summary>
+    public string ServiceKeyFile { get; set; } = string.Empty;
+
+    /// <summary>The public address of this page (no path), used in the e-mailed link and to check where a form comes from.</summary>
+    public string PublicUrl { get; set; } = string.Empty;
+
+    /// <summary>True when the cookie is only sent over https (everything but local development).</summary>
+    public bool CookieSecure { get; set; } = true;
+
+    /// <summary>True when the page sits behind one reverse proxy that sets <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> (the client's network for the limits).</summary>
+    public bool BehindProxy { get; set; }
+
+    /// <summary>The port that serves <c>/metrics</c> (and only it is served there); 0 serves it on every port. Set it, and listen on it on the internal network only (<c>ASPNETCORE_URLS</c> lists both ports).</summary>
+    public int MetricsPort { get; set; }
+
+    /// <summary>True when a new address may create a person (open sign-up). Off until sign-up opens; then an unknown address gets the same answer as a known one but no mail.</summary>
+    public bool SignUpOpen { get; set; }
+
+    /// <summary>How long a started sign-in waits for its code.</summary>
+    public TimeSpan AttemptLifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long after the code was confirmed the page may still finish the sign-in or approve a device.</summary>
+    public TimeSpan VerifiedLifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>The longest age of a confirmed code when the session is read back to finish a sign-in.</summary>
+    public TimeSpan CodeFreshness { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Wrong codes tolerated in one attempt.</summary>
+    public int MaxWrongCodes { get; set; } = 5;
+
+    /// <summary>Sign-in starts per address in <see cref="AddressWindow"/> (counted whether the address is known or not).</summary>
+    public int StartsPerAddress { get; set; } = 5;
+
+    /// <summary>The window of <see cref="StartsPerAddress"/>.</summary>
+    public TimeSpan AddressWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>Sign-in starts per network in <see cref="NetworkWindow"/>.</summary>
+    public int StartsPerNetwork { get; set; } = 20;
+
+    /// <summary>Code entries per network in <see cref="NetworkWindow"/>.</summary>
+    public int VerifiesPerNetwork { get; set; } = 60;
+
+    /// <summary>The window of the per-network limits.</summary>
+    public TimeSpan NetworkWindow { get; set; } = TimeSpan.FromMinutes(10);
+}
