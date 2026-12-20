@@ -301,6 +301,7 @@ public sealed class SignInRulesTests
         Assert.Equal(0, _metrics.Value("signups_started_total"));
 
         _options.SignUpOpen = true;
+        _options.Issuer = "https://id.example.test";
         _terms.Current = FixedTerms.Document;
         // Without the facts of the sign-up form nobody is created, even while sign-up is open.
         await StartedAsync("new@example.test");
@@ -341,6 +342,7 @@ public sealed class SignInRulesTests
     {
         _zitadel.AddUser(Alice);
         _options.SignUpOpen = true;
+        _options.Issuer = "https://id.example.test";
         _terms.Current = FixedTerms.Document;
         var (service, attempt) = await StartedAsync();
         await service.VerifyAsync(attempt, "00000000", Net, default);

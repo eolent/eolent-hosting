@@ -28,7 +28,7 @@ public sealed class SignUpBlockedTests
     private readonly LoginMetrics _metrics = new();
     private readonly InMemorySignUpStore _store;
     private readonly FixedBlocked _blocked = new();
-    private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test", SignUpOpen = true };
+    private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test", SignUpOpen = true, Issuer = "https://id.example.test" };
     private string? _ipCountry = "DE";
 
     public SignUpBlockedTests() => _store = new InMemorySignUpStore(_zitadel.Time);
@@ -203,7 +203,7 @@ public sealed class SignUpBlockedPageTests : IAsyncLifetime
         File.WriteAllText(_terms, "The build-stage terms.");
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = "true", ["Login:BlockedCountriesFile"] = _file, ["Login:ContactAddress"] = "hello@example.test", ["Login:TermsFile"] = _terms });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = "true", ["Login:Issuer"] = "https://id.example.test", ["Login:BlockedCountriesFile"] = _file, ["Login:ContactAddress"] = "hello@example.test", ["Login:TermsFile"] = _terms });
         builder.Services.AddLoginPage(builder.Configuration);
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);

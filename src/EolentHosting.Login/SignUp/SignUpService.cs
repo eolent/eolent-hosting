@@ -77,8 +77,11 @@ public sealed partial class SignUpService
         _logger = logger;
     }
 
-    /// <summary>Whether the sign-up form is available: sign-up is switched on and there is a readable blocked list (without one we do not know what we refuse, so it stays closed).</summary>
-    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null;
+    // Every acceptance names the identity provider that verified the person; without the issuer set the record could not say which, so sign-up stays closed.
+    private bool HasIssuer => !string.IsNullOrWhiteSpace(_options.Issuer);
+
+    /// <summary>Whether the sign-up form is available: sign-up is switched on, there is a readable blocked list (without one we do not know what we refuse), terms in force and the issuer is set; otherwise it stays closed.</summary>
+    public bool IsOpen => _options.SignUpOpen && _blocked.Current is not null && _terms.Current is not null && HasIssuer;
 
     /// <summary>The terms and statements a person is asked to accept now, or null when there are no terms in force (or no list).</summary>
     public AcceptanceTexts? Texts => _terms.Current is { } terms && _blocked.Current is { } list ? AcceptanceTexts.Of(terms, list) : null;
@@ -97,7 +100,7 @@ public sealed partial class SignUpService
             return SignUpVerdict.NoList;
         }
 
-        if (_terms.Current is null)
+        if (_terms.Current is null || !HasIssuer)
         {
             return SignUpVerdict.NoTerms;
         }

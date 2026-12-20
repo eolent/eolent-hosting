@@ -49,7 +49,7 @@ public sealed class SignUpTests
     private readonly FakeMailer _mailer = new();
     private readonly LoginMetrics _metrics = new();
     private readonly InMemorySignUpStore _store;
-    private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test", SignUpOpen = true };
+    private readonly LoginOptions _options = new() { PublicUrl = "https://login.example.test", SignUpOpen = true, Issuer = "https://id.example.test" };
 
     public SignUpTests() => _store = new InMemorySignUpStore(_zitadel.Time);
 
@@ -224,7 +224,7 @@ public sealed class SignUpPageTests : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false", ["Login:BlockedCountriesFile"] = BlockedFile, ["Login:TermsFile"] = TermsFile });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Login:PublicUrl"] = Origin, ["Login:CookieSecure"] = "false", ["Login:SignUpOpen"] = open ? "true" : "false", ["Login:Issuer"] = "https://id.example.test", ["Login:BlockedCountriesFile"] = BlockedFile, ["Login:TermsFile"] = TermsFile });
         builder.Services.AddLoginPage(builder.Configuration);
         builder.Services.AddSingleton<IZitadelApi>(_zitadel);
         builder.Services.AddSingleton<ICodeMailer>(_mailer);

@@ -145,6 +145,18 @@ public sealed class SignUpTermsTests
     }
 
     [Fact]
+    public void Sign_up_stays_closed_without_the_issuer_that_every_acceptance_names()
+    {
+        var signUps = SignUps();
+        Assert.True(signUps.IsOpen);
+
+        _options.Issuer = string.Empty;
+
+        Assert.False(signUps.IsOpen);
+        Assert.Equal(SignUpVerdict.NoTerms, signUps.Evaluate(new SignUpRequest(new SignUpFacts("Eva", "Acme", "CZ", null), IPAddress.Parse(Net), "DE", All)));
+    }
+
+    [Fact]
     public async Task A_device_approval_waits_for_the_acceptance_like_the_browser_sign_in()
     {
         _zitadel.AddUser("dev@example.test");
@@ -245,6 +257,7 @@ public sealed class SignUpTermsPageTests : IAsyncLifetime
             ["Login:PublicUrl"] = Origin,
             ["Login:CookieSecure"] = "false",
             ["Login:SignUpOpen"] = "true",
+            ["Login:Issuer"] = "https://id.example.test",
             ["Login:BlockedCountriesFile"] = Path.Combine(_dir, "blocked.json"),
             ["Login:TermsFile"] = Path.Combine(_dir, "terms.txt"),
         });
