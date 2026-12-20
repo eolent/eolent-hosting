@@ -54,10 +54,17 @@ namespace EolentHosting.LoginGate
             {
                 var o = options.Value;
                 using var buffer = new MemoryStream();
-                await http.Request.Body.CopyToAsync(buffer, http.RequestAborted);
-                if (buffer.Length > 256 * 1024)
+                var chunk = new byte[8192];
+                int read;
+                while ((read = await http.Request.Body.ReadAsync(chunk, http.RequestAborted)) > 0)
                 {
-                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                    // The cap is enforced while reading: a larger body is never buffered.
+                    if (buffer.Length + read > 256 * 1024)
+                    {
+                        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                    }
+
+                    buffer.Write(chunk, 0, read);
                 }
 
                 // The signature first: nothing is read from the provider for a call that is not its own.

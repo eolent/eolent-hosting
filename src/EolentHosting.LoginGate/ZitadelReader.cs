@@ -33,8 +33,10 @@ internal sealed class ZitadelReader(HttpClient http) : ISessionReader
         }
 
         var links = await SendAsync(HttpMethod.Post, "/v2/users/" + Uri.EscapeDataString(userId) + "/links/_search", new JsonObject(), cancellationToken);
-        var linked = links?["result"] is JsonArray array && array.Any(l => Text(l?["idpId"]) == idpId);
-        return new PersonFacts(Text(human["email"]?["email"]), linked);
+        // The session does not say which provider its intent came from, so the gate accepts only a person whose one and only link is the company provider: an intent can then come from no other.
+        var linked = links?["result"] is JsonArray { Count: > 0 } array && array.All(l => Text(l?["idpId"]) == idpId);
+        var verified = human["email"]?["isVerified"] is JsonValue v && v.TryGetValue<bool>(out var isVerified) && isVerified;
+        return new PersonFacts(Text(human["email"]?["email"]), linked, verified);
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) && text.Length > 0 ? text : null;
@@ -71,7 +73,20 @@ internal sealed class ZitadelReader(HttpClient http) : ISessionReader
             }
 
             // Anything else that is not a success (not found, permission denied) is "cannot read": the gate refuses.
-            return response.IsSuccessStatusCode ? JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject : null;
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            try
+            {
+                return JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
+            }
+            catch (System.Text.Json.JsonException exception)
+            {
+                // A body the gate cannot read is "unavailable": it is refused through the gate's own path and counted.
+                throw new ReaderUnavailableException("The identity provider answered with something unreadable.", exception);
+            }
         }
     }
 }

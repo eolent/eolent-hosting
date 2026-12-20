@@ -73,6 +73,13 @@ internal sealed class ZitadelApi(HttpClient http) : IZitadelApi
         return await SendAsync(HttpMethod.Post, "/v2/users/" + Uri.EscapeDataString(userId) + "/otp_email", new JsonObject(), cancellationToken) is null ? null : userId;
     }
 
+    public async Task<bool> EnsureOtpEmailAsync(string userId, CancellationToken cancellationToken)
+    {
+        // An existing registration is refused with a 4xx (null) and is fine: the caller asks for a code next and learns whether it works.
+        _ = await SendAsync(HttpMethod.Post, "/v2/users/" + Uri.EscapeDataString(userId) + "/otp_email", new JsonObject(), cancellationToken);
+        return true;
+    }
+
     public async Task<string?> FinalizeAuthRequestAsync(string authRequestId, SessionRef session, CancellationToken cancellationToken)
     {
         var result = await SendAsync(HttpMethod.Post, "/v2/oidc/auth_requests/" + Uri.EscapeDataString(authRequestId), SessionBody(session), cancellationToken);

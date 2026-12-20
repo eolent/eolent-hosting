@@ -122,6 +122,17 @@ public sealed class GateTests
         _reader.Person = new PersonFacts("anna@company.test", false);
         Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
 
+        // An external sign-in older than the freshness is refused like an old code.
+        _reader.Session = new SessionFacts("u1", null, _time.Now.AddMinutes(-6), _time.Now.AddMinutes(10));
+        _reader.Person = new PersonFacts("anna@company.test", true);
+        Assert.Equal(GateRefusal.NoConfirmedCode, (await Gate().DecideAsync(Request(), default)).Reason);
+        _reader.Session = new SessionFacts("u1", null, _time.Now, _time.Now.AddMinutes(10));
+
+        // The company's provider is not the person's only link (the intent could have come from the other one): the reader reports not linked.
+        // An address the provider does not mark verified.
+        _reader.Person = new PersonFacts("anna@company.test", true, false);
+        Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
+
         // An address in a foreign domain, even through the right provider.
         _reader.Person = new PersonFacts("anna@evil.test", true);
         Assert.Equal(GateRefusal.ExternalNotAllowed, (await Gate().DecideAsync(Request(), default)).Reason);
@@ -181,6 +192,24 @@ public sealed class GateTests
         Assert.False(SignatureVerifier.IsValid(good, Encoding.UTF8.GetBytes(body), string.Empty, now, tolerance));
     }
 
+    private sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
+    [Fact]
+    public async Task A_body_the_reader_cannot_parse_is_refused_through_the_gates_own_path()
+    {
+        using var http = new HttpClient(new StubHandler(HttpStatusCode.OK, "<html>not json</html>")) { BaseAddress = new Uri("http://zitadel.test") };
+        var gate = new ApprovalGate(new ZitadelReader(http), Options.Create(_options), _time, NullLogger<ApprovalGate>.Instance);
+
+        var decision = await gate.DecideAsync(Request(), default);
+
+        Assert.False(decision.Allowed);
+        Assert.Equal(GateRefusal.Unavailable, decision.Reason);
+    }
+
     // --- over HTTP ---
 
     private async Task<(WebApplication App, HttpClient Http)> HostAsync()
@@ -206,6 +235,17 @@ public sealed class GateTests
         }
 
         return await http.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task Over_http_a_body_over_the_cap_is_refused_while_it_is_read()
+    {
+        var (app, http) = await HostAsync();
+        await using var _ = app;
+        var body = new string('a', 300 * 1024);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(http, body, Sign(body, "signing", _time.Now))).StatusCode);
+        Assert.Equal(0, _reader.Reads);
     }
 
     [Fact]

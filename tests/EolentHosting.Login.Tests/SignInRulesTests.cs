@@ -46,6 +46,18 @@ public sealed class SignInRulesTests
     }
 
     [Fact]
+    public async Task A_person_without_a_registered_code_gets_it_registered_and_receives_the_mail()
+    {
+        _zitadel.AddUser(Alice);
+        _zitadel.UsersWithoutCode.Add(_zitadel.UserId(Alice));
+
+        await StartedAsync();
+
+        Assert.Contains("ensure-otp", _zitadel.Calls);
+        Assert.Single(_mailer.Sent);
+    }
+
+    [Fact]
     public async Task A_missing_code_is_refused()
     {
         _zitadel.AddUser(Alice);

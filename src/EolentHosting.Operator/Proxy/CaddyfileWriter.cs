@@ -78,6 +78,8 @@ public static partial class CaddyfileWriter
             text.Append("}\n");
         }
 
+        // Fixed sites of the installation (a file each, put there by its setup, for example an identity provider's address) survive the operator's rewrite of the whole configuration. Checked with Caddy 2.10: a glob that matches nothing, or a missing folder, is only a warning and the configuration is valid. A fixed site must not use a host name that the Console or an application serves: Caddy would refuse the file for two site blocks of one address.
+        text.Append("\nimport /etc/caddy/static/*.caddy\n");
         return text.ToString();
     }
 

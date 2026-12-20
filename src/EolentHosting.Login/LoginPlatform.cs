@@ -82,6 +82,12 @@ public static class LoginPlatform
                 var password = !string.IsNullOrEmpty(mail.Password) ? mail.Password : !string.IsNullOrEmpty(mail.PasswordFile) ? (await File.ReadAllTextAsync(mail.PasswordFile, cancellationToken)).Trim() : string.Empty;
                 await settings.SetAsync(MailSettings.Password, SettingLevel.Global, password, cancellationToken: cancellationToken);
             }
+            else
+            {
+                // The configuration is the one source: a login removed from it must not stay stored from an earlier start.
+                await settings.RemoveAsync(MailSettings.User, SettingLevel.Global, cancellationToken: cancellationToken);
+                await settings.RemoveAsync(MailSettings.Password, SettingLevel.Global, cancellationToken: cancellationToken);
+            }
 
             await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(cancellationToken);
         }
