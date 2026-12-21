@@ -31,13 +31,13 @@ internal sealed partial class ConsoleTenantProvisioner(IHttpClientFactory client
     public async Task EnsureAsync(string userId, string email, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        if (IsCompany(settings.TenantsCompanyFile, email))
-        {
-            return;
-        }
-
         try
         {
+            if (IsCompany(settings.TenantsCompanyFile, email))
+            {
+                return;
+            }
+
             if (await ReadMetadataAsync(userId, cancellationToken) is not null)
             {
                 return;
