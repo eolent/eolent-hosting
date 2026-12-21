@@ -1,4 +1,6 @@
 using System;
+using Eolent.Kernel.AspNetCore;
+using Eolent.Kernel.Manifests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -50,6 +52,8 @@ public static class CliConfigurationEndpoint
                 return Results.Json(new CliConfigurationResponse(authority, audience, clientId, string.IsNullOrWhiteSpace(scope) ? DefaultScope : scope));
             })
             .AllowAnonymous()
+            // No tenant: the command line asks before it has a token, and a multi-tenant Console would answer 400 (a tenant is required) to every request that names none.
+            .WithMetadata(new EolentTenancyAttribute(Tenancy.None))
             .ExcludeFromDescription();
         return endpoints;
     }
