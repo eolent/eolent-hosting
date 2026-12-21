@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/EolentHosting.Host/EolentHosting.Host.csproj" />
+    <Project Path="src/EolentHosting.HostMulti/EolentHosting.HostMulti.csproj" />
     <Project Path="src/EolentHosting.Login/EolentHosting.Login.csproj" />
     <Project Path="src/EolentHosting.LoginGate/EolentHosting.LoginGate.csproj" />
     <Project Path="src/EolentHosting.Operator/EolentHosting.Operator.csproj" />

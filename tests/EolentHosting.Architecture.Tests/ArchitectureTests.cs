@@ -10,7 +10,7 @@ namespace EolentHosting.Architecture.Tests;
 /// <summary>The architecture rules of Eolent modules (ADR 0004 and 0009) applied to this solution. They pass today and fail the pull request that breaks them.</summary>
 public sealed class ArchitectureTests
 {
-    private static readonly ArchitectureOptions Options = new() { Prefix = "EolentHosting", HostProjects = ["EolentHosting.Host", "EolentHosting.Login", "EolentHosting.LoginGate", "EolentHosting.Operator"], SolutionTestProjects = ["EolentHosting.Architecture.Tests"] };
+    private static readonly ArchitectureOptions Options = new() { Prefix = "EolentHosting", HostProjects = ["EolentHosting.Host", "EolentHosting.HostMulti", "EolentHosting.Login", "EolentHosting.LoginGate", "EolentHosting.Operator"], SolutionTestProjects = ["EolentHosting.Architecture.Tests"] };
     private static readonly ArchitectureChecks Rules = new(Options);
     private static readonly string Root = ProjectGraph.FindRoot("EolentHosting.slnx");
     private static readonly ProjectGraph Graph = ProjectGraph.Load(Root, Options);
@@ -98,5 +98,13 @@ public sealed class ArchitectureTests
         }
 
         NoProblems(failures);
+    }
+
+    [Fact]
+    public void The_multi_tenant_host_has_the_same_modules_as_the_single_host_and_the_tenants_module_in_addition()
+    {
+        static string[] Modules(string host) => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(Root, "src", host, "Program.cs")), @"AddModule\(new (\w+)\(\)\)").Select(static m => m.Groups[1].Value).Order().ToArray();
+
+        Assert.Equal(Modules("EolentHosting.Host").Append("TenantsModule").Order(), Modules("EolentHosting.HostMulti"));
     }
 }
