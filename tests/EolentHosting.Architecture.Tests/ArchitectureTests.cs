@@ -107,4 +107,12 @@ public sealed class ArchitectureTests
 
         Assert.Equal(Modules("EolentHosting.Host").Append("TenantsModule").Order(), Modules("EolentHosting.HostMulti"));
     }
+
+    [Fact]
+    public void The_multi_tenant_host_migrations_are_those_of_the_single_host_followed_by_AddTenants()
+    {
+        static string[] Ids(string host) => Directory.GetFiles(Path.Combine(Root, "src", host, "Migrations", "PostgreSql"), "2*.cs").Where(static f => !f.EndsWith(".Designer.cs", StringComparison.Ordinal)).Select(static f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
+
+        Assert.Equal(Ids("EolentHosting.Host").Append(Ids("EolentHosting.HostMulti").Last(static n => n.EndsWith("_AddTenants", StringComparison.Ordinal))), Ids("EolentHosting.HostMulti"));
+    }
 }
