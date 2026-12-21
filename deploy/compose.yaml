@@ -10,6 +10,8 @@ x-host: &host-image
     args:
       # The commit that is built (the updater of deploy/auto-update sets it; `unknown` when you run compose by hand): shown by eolent-hosting-status.
       SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
+      # The host project that is built: the single-tenant host by default; EolentHosting.HostMulti for the multi-tenant host of a service with one tenant per customer.
+      HOST_PROJECT: ${HOST_PROJECT:-EolentHosting.Host}
   image: eolenthosting-host:${APP_VERSION:-local}
 
 services:
