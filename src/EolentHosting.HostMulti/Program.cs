@@ -29,10 +29,9 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-// A starting host for one organisation (a single deployment, hub ADR 0017): identity, tenancy, permissions, audit with its read API, localization and the OpenAPI description, with an empty list of your own modules.
-// All data belongs to one built-in tenant (Eolent:Tenancy:BuiltInTenantId); there is no tenants module, no tenant resolution and no host operator. Authentication validates the tokens of your identity provider
-// (Authentication:Authority and :Audience in the configuration), which need no tenant claim; the identity module maps each token to a user. The users, roles and grants are in the database (set
-// Identity:Bootstrap:TenantAdministrators for the first administrators); the stores for settings and features are in memory.
+// The multi-tenant host (hub ADR 0017): the modules of the single host plus the tenants module, one tenant per customer. A token for a tenant's person carries a tenant_id claim; one without it is a host principal.
+// Authentication validates the tokens of the identity provider (Authentication:Authority and :Audience); the identity module maps each token to a user of its tenant. Tenants are created through the tenants API by a host principal.
+// Tenants:Bootstrap in appsettings.json makes the former built-in tenant an ordinary tenant when a single database is moved to this host (DEPLOYMENT.md, "From one organisation to many tenants"). The stores for settings and features are in memory.
 var builder = WebApplication.CreateBuilder(args);
 var connection = builder.Configuration["APP_CONNECTION"] ?? "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=app_dev";
 
@@ -64,7 +63,7 @@ builder.Services.AddEolent(modules =>
     modules.AddModule(new ApplicationsModule());
     // Your modules go here, one line each: modules.AddModule(new BillingModule());
 });
-// Eolent:Tenancy in appsettings.json: Mode Single and the id of the built-in tenant, which all the data belongs to (keep it: changing it hides the data written so far).
+// Eolent:Tenancy in appsettings.json: Mode Multi; there is no built-in tenant (the former one is made by Tenants:Bootstrap when a single database is moved).
 builder.Services.AddEolentTenancy(builder.Configuration.GetSection("Eolent:Tenancy"));
 builder.Services.AddEolentAuthorization();
 builder.Services.AddEolentPermissionTenantSwitch();
@@ -130,7 +129,7 @@ if (args.FirstOrDefault(static a => a.StartsWith("--manifests=", StringCompariso
 }
 
 // `dotnet run -- --openapi=<file>` writes the API description to the file and exits (it needs no database and no identity provider): `eolent web sync` uses it to type the web project's client. It describes
-// what the host serves, as /openapi/v1.json does (a single deployment leaves out its host-only operations).
+// what the host serves, as /openapi/v1.json does (this multi deployment includes its host-only operations).
 if (args.FirstOrDefault(static a => a.StartsWith("--openapi=", StringComparison.Ordinal)) is { } openApiArgument)
 {
     var description = new OpenApiOptions();
