@@ -55,6 +55,11 @@ internal sealed partial class ConsoleTenantProvisioner(IHttpClientFactory client
         {
             throw new TenantUnavailableException("The Console or the identity provider did not answer in time.", exception);
         }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or FormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // A body that is not what it should be, or a credential file that cannot be read: the same "try again", never a 500 and never a token without a tenant.
+            throw new TenantUnavailableException("An answer or a credential file was not usable.", exception);
+        }
     }
 
     public void Dispose() => _tokenGate.Dispose();

@@ -129,6 +129,14 @@ public sealed class TenantsTests
         Assert.Null(routes.Metadata);
     }
 
+    [Fact]
+    public async Task A_missing_credential_file_is_unavailable_not_a_crash()
+    {
+        var options = new LoginOptions { TenantsEnabled = true, TenantsClientIdFile = "/no/such/file", TenantsClientSecretFile = "/no/such/file" };
+        var missing = new ConsoleTenantProvisioner(new Clients(new Routes()), Options.Create(options), TimeProvider.System, NullLogger<ConsoleTenantProvisioner>.Instance);
+        await Assert.ThrowsAsync<TenantUnavailableException>(() => missing.EnsureAsync("u1", Alice, default));
+    }
+
     private sealed class Failing : ITenantProvisioner
     {
         public Task EnsureAsync(string userId, string email, CancellationToken cancellationToken) => throw new TenantUnavailableException();
