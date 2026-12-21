@@ -42,6 +42,7 @@ public sealed partial class SignInService
     private readonly TimeProvider _time;
     private readonly ILogger<SignInService> _logger;
     private readonly SignUpService? _signUps;
+    private readonly Tenants.ITenantProvisioner? _tenants;
     private readonly byte[] _hashKey = RandomNumberGenerator.GetBytes(32);
     private readonly ConcurrentDictionary<string, Attempt> _attempts = new();
     private readonly ConcurrentDictionary<string, string> _byLink = new();
@@ -50,9 +51,10 @@ public sealed partial class SignInService
     private readonly SlidingLimiter _verifiesPerNetwork;
 
     /// <summary>Creates the service.</summary>
-    public SignInService(IZitadelApi zitadel, ICodeMailer mailer, LoginMetrics metrics, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignInService> logger, SignUpService? signUps = null)
+    public SignInService(IZitadelApi zitadel, ICodeMailer mailer, LoginMetrics metrics, IOptions<LoginOptions> options, TimeProvider time, ILogger<SignInService> logger, SignUpService? signUps = null, Tenants.ITenantProvisioner? tenants = null)
     {
         _signUps = signUps;
+        _tenants = tenants;
         _zitadel = zitadel;
         _mailer = mailer;
         _metrics = metrics;
@@ -189,6 +191,11 @@ public sealed partial class SignInService
                 return refusal;
             }
 
+            if (await EnsureTenantAsync(attempt, cancellationToken) is { } noTenant)
+            {
+                return noTenant;
+            }
+
             switch (attempt.Context.Kind)
             {
                 case ContextKind.AuthRequest:
@@ -255,6 +262,11 @@ public sealed partial class SignInService
             if (await RequireConfirmedAsync(attempt, cancellationToken) is { } refusal)
             {
                 return refusal;
+            }
+
+            if (approve && await EnsureTenantAsync(attempt, cancellationToken) is { } noTenant)
+            {
+                return noTenant;
             }
 
             var request = await _zitadel.GetDeviceRequestAsync(userCode, cancellationToken);
@@ -345,6 +357,26 @@ public sealed partial class SignInService
     {
         var email = raw?.Trim().ToLowerInvariant();
         return email is { Length: > 3 and <= 254 } && Email.IsMatch(email) ? email : null;
+    }
+
+    // A person gets no token before the Console has a tenant for them (and the provider knows it): the sign-in then is "try again", nothing half made.
+    private async Task<SignInResult?> EnsureTenantAsync(Attempt attempt, CancellationToken cancellationToken)
+    {
+        if (_tenants is null || attempt.ExpectedUserId is not { Length: > 0 } userId || attempt.Email is not { Length: > 0 } email)
+        {
+            return null;
+        }
+
+        try
+        {
+            await _tenants.EnsureAsync(userId, email, cancellationToken);
+            return null;
+        }
+        catch (Tenants.TenantUnavailableException)
+        {
+            _metrics.UpstreamError();
+            return Refused(Refusal.Upstream, canRetry: true);
+        }
     }
 
     private async Task PrepareAsync(Attempt attempt, string email, SignUpRequest? signUp, CancellationToken cancellationToken)

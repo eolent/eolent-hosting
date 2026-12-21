@@ -91,6 +91,24 @@ public sealed class LoginOptions
 
     /// <summary>How the sign-in mail is sent (given to the mail module as its settings at startup).</summary>
     public LoginMailOptions Mail { get; set; } = new();
+
+    /// <summary>True when the Console is a multi-tenant host and a person who signs in gets a tenant of their own (made before the sign-in is finished). Off for a single-tenant Console.</summary>
+    public bool TenantsEnabled { get; set; }
+
+    /// <summary>The Console's address as this page reaches it (inside the server's network), for example <c>http://host:8080</c>.</summary>
+    public string TenantsConsoleUrl { get; set; } = string.Empty;
+
+    /// <summary>The files that hold the client id and the client secret of the machine user that creates tenants (a host role with the tenant permissions only).</summary>
+    public string TenantsClientIdFile { get; set; } = string.Empty;
+
+    /// <summary>See <see cref="TenantsClientIdFile"/>.</summary>
+    public string TenantsClientSecretFile { get; set; } = string.Empty;
+
+    /// <summary>The scope of that machine user's token request (it names the Console's audience).</summary>
+    public string TenantsScope { get; set; } = string.Empty;
+
+    /// <summary>A file with the addresses of the company's own people (one a line): they belong to the Console's own tenant and get no tenant of their own.</summary>
+    public string TenantsCompanyFile { get; set; } = string.Empty;
 }
 
 /// <summary>The mail relay and the sender of the sign-in mail. The relay holds the credentials of the mail provider; the page has at most a login for the relay itself.</summary>
@@ -119,5 +137,5 @@ public sealed class LoginMailOptions
 
     /// <summary>The display name of <c>From</c>.</summary>
     public string SenderName { get; set; } = "Eolent";
-}
 
+}

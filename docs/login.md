@@ -78,3 +78,9 @@ The code and the link are queued through the kernel's mail module (`IMailSender.
 One log line per completed sign-up: `signup_completed <user id>` (the identity provider's user id, no address), so the logs answer "how many per day". No log line holds an address, a code, a token, a subject or a body.
 
 Sanctions-list screening (names against the EU, UK and US lists, the cases and their decisions) and the one-time check of existing accounts are in [screening.md](screening.md).
+
+## A tenant for every customer (multi-tenant Console)
+
+When the Console is a multi-tenant host (`EolentHosting.HostMulti`), set `Login__TenantsEnabled=true`. Before a sign-in is finished (the web sign-in and the approval of a device code) the page makes sure that the person has a tenant of their own: it reads the user metadata `eolent_tenant_id` at the identity provider and, when there is none, creates the tenant through the Console's tenants API (`POST /api/v1/tenants`, the person's verified address as the first administrator, an `Idempotency-Key`, a slug derived from the person's id) and keeps the id it gets back as that metadata. The claims action of the identity provider puts the metadata on the token as `tenant_id`. If any step fails the sign-in is not finished ("try again"), so nobody gets a token without a tenant.
+
+The credential that creates tenants is a machine user's client id and secret (`Login__TenantsClientIdFile`, `Login__TenantsClientSecretFile`, `Login__TenantsScope`) whose host role holds the tenant permissions and nothing else. `Login__TenantsConsoleUrl` is the Console's address inside the server's network. `Login__TenantsCompanyFile` lists the addresses of the company's own people (one a line): they belong to the Console's own tenant and get no tenant of their own.

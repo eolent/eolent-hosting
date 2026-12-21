@@ -125,6 +125,36 @@ namespace EolentHosting.Login
                     http.DefaultRequestHeaders.Add("x-zitadel-instance-host", options.ZitadelInstanceHost);
                 }
             });
+            services.AddHttpClient(Tenants.ConsoleTenantProvisioner.ZitadelClient, (provider, http) =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                http.BaseAddress = Uri.TryCreate(options.ZitadelUrl, UriKind.Absolute, out var url) ? url : null;
+                http.Timeout = TimeSpan.FromSeconds(10);
+                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ServiceKey(options));
+                if (!string.IsNullOrEmpty(options.ZitadelInstanceHost))
+                {
+                    http.DefaultRequestHeaders.Add("x-zitadel-instance-host", options.ZitadelInstanceHost);
+                }
+            });
+            services.AddHttpClient(Tenants.ConsoleTenantProvisioner.TokenClient, (provider, http) =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                http.BaseAddress = Uri.TryCreate(options.ZitadelUrl, UriKind.Absolute, out var url) ? url : null;
+                http.Timeout = TimeSpan.FromSeconds(10);
+                if (!string.IsNullOrEmpty(options.ZitadelInstanceHost))
+                {
+                    http.DefaultRequestHeaders.Add("x-zitadel-instance-host", options.ZitadelInstanceHost);
+                }
+            });
+            services.AddHttpClient(Tenants.ConsoleTenantProvisioner.ConsoleClient, (provider, http) =>
+            {
+                var options = provider.GetRequiredService<IOptions<LoginOptions>>().Value;
+                http.BaseAddress = Uri.TryCreate(options.TenantsConsoleUrl, UriKind.Absolute, out var url) ? url : null;
+                http.Timeout = TimeSpan.FromSeconds(15);
+            });
+            services.AddSingleton<Tenants.ITenantProvisioner>(provider => provider.GetRequiredService<IOptions<LoginOptions>>().Value.TenantsEnabled
+                ? ActivatorUtilities.CreateInstance<Tenants.ConsoleTenantProvisioner>(provider)
+                : new Tenants.NoTenants());
             return services;
         }
 
