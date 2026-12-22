@@ -1447,6 +1447,10 @@ namespace EolentHosting.HostMulti.Migrations.PostgreSql
                         .IsUnique()
                         .HasFilter("\"RemovedAt\" IS NULL");
 
+                    b.HasIndex(new[] { "Slug" }, "IX_applications_applications_Slug_Global")
+                        .IsUnique()
+                        .HasFilter("\"RemovedAt\" IS NULL");
+
                     b.ToTable("applications_applications", null, t =>
                         {
                             t.HasCheckConstraint("CK_applications_applications_DatabaseMegabytes", "\"DatabaseMegabytes\" BETWEEN 100 AND 1048576");

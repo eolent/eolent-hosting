@@ -454,7 +454,7 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Another_tenant_sees_nothing_and_may_use_the_same_names()
+    public async Task Another_tenant_sees_nothing_and_cannot_take_a_short_name_that_is_used()
     {
         var path = await ApplicationAsync();
         using var other = _host.Client(ApplicationsApiHost.AdminB, ApplicationsApiHost.TenantB);
@@ -465,7 +465,10 @@ public sealed class ApplicationsApiTests(PostgreSql database) : IAsyncLifetime
         }
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(other, HttpMethod.Post, path + "/settings", new { name = "A", value = "x" })).Status);
-        Assert.Equal(HttpStatusCode.Created, (await SendAsync(other, HttpMethod.Post, string.Empty, new { name = "Tickets", slug = "tickets" })).Status);
+
+        // The short name is the address, the container and the database login: it is unique across the tenants, and the other tenant is told the name is taken, nothing more.
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(other, HttpMethod.Post, string.Empty, new { name = "Tickets", slug = "tickets" })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(other, HttpMethod.Post, string.Empty, new { name = "Other tickets", slug = "tickets-b" })).Status);
     }
 
     [Fact]
