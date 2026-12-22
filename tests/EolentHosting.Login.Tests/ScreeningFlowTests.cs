@@ -326,6 +326,12 @@ public sealed class ScreeningFlowTests : IDisposable
     [Fact]
     public void The_lists_directory_loads_when_fresh_and_counts_as_not_there_when_stale_or_broken()
     {
+        // The age of a list is read from the files' write time against the clock of the test: the files are stamped at the test's "now" (they were stamped with the real time, which made the test depend on the date it runs).
+        foreach (var file in Directory.GetFiles(_dir))
+        {
+            File.SetLastWriteTimeUtc(file, _zitadel.Time.GetUtcNow().UtcDateTime);
+        }
+
         var lists = new FileScreeningLists(_dir, TimeSpan.FromHours(72), new ListLoader.Minimums(1, 1, 1), _zitadel.Time);
         Assert.NotNull(lists.Current);
 
