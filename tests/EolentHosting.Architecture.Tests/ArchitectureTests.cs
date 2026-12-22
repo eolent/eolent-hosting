@@ -113,6 +113,7 @@ public sealed class ArchitectureTests
     {
         static string[] Ids(string host) => Directory.GetFiles(Path.Combine(Root, "src", host, "Migrations", "PostgreSql"), "2*.cs").Where(static f => !f.EndsWith(".Designer.cs", StringComparison.Ordinal)).Select(static f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
 
-        Assert.Equal(Ids("EolentHosting.Host").Append(Ids("EolentHosting.HostMulti").Last(static n => n.EndsWith("_AddTenants", StringComparison.Ordinal))), Ids("EolentHosting.HostMulti"));
+        Assert.Equal(Ids("EolentHosting.Host"), Ids("EolentHosting.HostMulti").Where(static n => !n.EndsWith("_AddTenants", StringComparison.Ordinal)));
+        Assert.Single(Ids("EolentHosting.HostMulti"), static n => n.EndsWith("_AddTenants", StringComparison.Ordinal));
     }
 }

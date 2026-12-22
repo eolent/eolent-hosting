@@ -41,6 +41,8 @@ public sealed class ApplicationsModel : IModuleModel
             entity.Property(static e => e.WantedState).HasMaxLength(10).IsRequired();
             entity.Property(static e => e.ObservedState).HasMaxLength(10).IsRequired();
             entity.HasIndex(static e => new { e.TenantId, e.Slug }).IsUnique().HasFilter("\"RemovedAt\" IS NULL");
+            // The short name is also the address, the container and the database login of the application: with many tenants it is unique across all of them (a second tenant's "shop" is refused as taken).
+            entity.HasIndex(static e => e.Slug, "IX_applications_applications_Slug_Global").IsUnique().HasFilter("\"RemovedAt\" IS NULL");
             entity.HasIndex(static e => new { e.TenantId, e.CreatedAt });
         });
         modelBuilder.Entity<ServerReport>(entity =>
