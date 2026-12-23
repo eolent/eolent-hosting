@@ -86,9 +86,13 @@ public static class ValueNames
 
     /// <summary>The settings a deployment cannot do without (C2).</summary>
     public static IReadOnlyList<string> Required(string tenancyMode, string signInMode)
-        => signInMode != SignInModes.Oidc ? []
+        => signInMode == SignInModes.Hosted ? (tenancyMode == TenancyModes.OneOrganisation ? [AdministratorEmail] : [])
+            : signInMode != SignInModes.Oidc ? []
             : tenancyMode == TenancyModes.OneOrganisation ? [Authority, Audience, WebClientId, WebScope, AdministratorEmail]
             : [Authority, Audience, WebClientId, WebScope];
+
+    /// <summary>The settings the Console writes itself for a hosted application, from the client it made: nobody sets them by hand (AD2).</summary>
+    public static readonly IReadOnlyList<string> HostedGenerated = [Authority, Audience, WebClientId, WebScope];
 
     /// <summary>The secrets the system makes (C3).</summary>
     public static IReadOnlyList<string> GeneratedFor(string signInMode) => signInMode == SignInModes.Own ? [DatabasePassword, TokenSigningKey] : [DatabasePassword];

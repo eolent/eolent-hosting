@@ -20,6 +20,7 @@ using Eolent.Kernel.Tenants;
 using Eolent.Kernel.Testing;
 using Eolent.Kernel.Testing.Data.PostgreSql;
 using EolentHosting.Applications.Api;
+using EolentHosting.Applications.Application;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -121,6 +122,7 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
         });
         Clock = new TestClock();
         builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddSingleton<ISignInClients>(SignIn);
         builder.Services.AddEolentDataProtection(new EolentDataProtectionOptions { ApplicationName = "applications-tests", KeysPath = Directory.CreateTempSubdirectory("applications-tests").FullName });
         Uploads = Directory.CreateTempSubdirectory("applications-uploads").FullName;
         builder.Configuration["Applications:UploadsPath"] = Uploads;
@@ -165,6 +167,9 @@ public sealed class ApplicationsApiHost : IAsyncDisposable
 
     /// <summary>The errors the module wrote to the log, which no answer shows.</summary>
     public FaultLog Faults { get; } = new();
+
+    /// <summary>The identity provider of the test: projects and clients in memory.</summary>
+    public FakeSignInClients SignIn { get; } = new();
 
     /// <summary>The clock of the host.</summary>
     public TestClock Clock { get; }

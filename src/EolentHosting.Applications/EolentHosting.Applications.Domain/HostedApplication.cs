@@ -47,6 +47,15 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     /// <summary>One of <see cref="SignInModes"/>.</summary>
     public string SignInMode { get; private set; } = SignInModes.Oidc;
 
+    /// <summary>The project at the identity provider that this application's sign-in client lives in; null unless the sign-in mode is <see cref="SignInModes.Hosted"/>.</summary>
+    public string? SignInProjectId { get; private set; }
+
+    /// <summary>The id of the application's web client at the identity provider (the <c>WEB_CLIENT_ID</c>); null unless hosted.</summary>
+    public string? SignInClientId { get; private set; }
+
+    /// <summary>When the client and project were confirmed deleted at the identity provider after the application was removed; null while they may still exist.</summary>
+    public DateTimeOffset? SignInClientDeletedAt { get; private set; }
+
     /// <summary>The memory limit of the host (A6).</summary>
     public int MemoryMegabytes { get; set; }
 
@@ -114,6 +123,16 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
         TenancyMode = tenancyMode;
         SignInMode = signInMode;
     }
+
+    /// <summary>Keeps the ids of the client that was made at the identity provider.</summary>
+    public void SetSignInClient(string projectId, string clientId)
+    {
+        SignInProjectId = projectId;
+        SignInClientId = clientId;
+    }
+
+    /// <summary>The client at the identity provider is gone (or never existed): nothing is left to delete.</summary>
+    public void MarkSignInClientDeleted(DateTimeOffset now) => SignInClientDeletedAt = now;
 
     /// <summary>Sets the egress mode. The caller has checked the value. A change waits for the next deployment, as a changed setting does.</summary>
     /// <returns>Whether the mode changed.</returns>
@@ -204,8 +223,11 @@ public static class SignInModes
     /// <summary>With the application's own accounts and tokens.</summary>
     public const string Own = "Own";
 
+    /// <summary>At the installation's own identity provider, through a client that the Console makes for this application (plan HOSTING-APP-SIGN-IN-PLAN, AD2).</summary>
+    public const string Hosted = "Hosted";
+
     /// <summary>All of them.</summary>
-    public static readonly string[] All = [Oidc, Own];
+    public static readonly string[] All = [Oidc, Own, Hosted];
 }
 
 /// <summary>Whether an application may reach the internet (egress block plan).</summary>

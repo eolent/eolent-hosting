@@ -34,9 +34,15 @@ public sealed record HostedApplicationResponse(
     long? KeyRingBytes,
     bool HasUndeployedChanges,
     string? Address,
+    SignInClientResponse? SignInClient,
     string Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
+
+/// <summary>The sign-in client that was made for a hosted application at the identity provider. There is no secret: it is a public client.</summary>
+/// <param name="ProjectId">The project; its id is the audience of the access tokens.</param>
+/// <param name="ClientId">The web client in it.</param>
+public sealed record SignInClientResponse(string ProjectId, string ClientId);
 
 /// <summary>The server as the operator last reported it (A6, T12).</summary>
 /// <param name="Server">Its name.</param>
@@ -120,6 +126,7 @@ public static class HostedApplicationEndpoints
         entity.KeyRingBytes,
         entity.HasUndeployedChanges,
         Address(entity, rootDomain),
+        entity.SignInProjectId is { } project && entity.SignInClientId is { } client ? new SignInClientResponse(project, client) : null,
         entity.Version,
         entity.CreatedAt,
         entity.UpdatedAt);

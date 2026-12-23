@@ -22,6 +22,8 @@ namespace EolentHosting.Applications.Api;
 /// </summary>
 public sealed class ApplicationsModule : EolentModule
 {
+    private const string ZitadelClientName = "signin-clients-zitadel";
+
     /// <inheritdoc />
     public override void ConfigureServices(IServiceCollection services)
     {
@@ -30,6 +32,32 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<IHostedApplicationStore, EfHostedApplicationStore>();
         services.TryAddScoped<IApplicationPartsStore, EfHostedApplicationStore>();
         services.TryAddScoped<InstallationSettings>();
+
+        // The clients of hosted applications at the identity provider (plan HOSTING-APP-SIGN-IN-PLAN): without the SignInClients section the mode Hosted is not offered.
+        services.TryAddSingleton(static provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            var options = configuration.GetSection(SignInClientsOptions.Section).Get<SignInClientsOptions>() ?? new SignInClientsOptions();
+            if (string.IsNullOrEmpty(options.Authority))
+            {
+                options.Authority = configuration["Authentication:Authority"] ?? string.Empty;
+            }
+
+            return options;
+        });
+        services.AddHttpClient(ZitadelClientName, static (provider, http) =>
+        {
+            var options = provider.GetRequiredService<SignInClientsOptions>();
+            http.BaseAddress = Uri.TryCreate(options.Url, UriKind.Absolute, out var url) ? url : null;
+            http.Timeout = TimeSpan.FromSeconds(15);
+        });
+        services.TryAddSingleton<ISignInClients>(static provider =>
+        {
+            var options = provider.GetRequiredService<SignInClientsOptions>();
+            return string.IsNullOrEmpty(options.Url)
+                ? new UnavailableSignInClients()
+                : new ZitadelSignInClients(provider.GetRequiredService<System.Net.Http.IHttpClientFactory>().CreateClient(ZitadelClientName), options, provider.GetRequiredService<TimeProvider>());
+        });
         services.TryAddScoped<GeneratedSecrets>();
         services.TryAddScoped<HostedApplicationService>();
         services.TryAddScoped<ApplicationPartsService>();

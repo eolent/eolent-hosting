@@ -1402,10 +1402,21 @@ namespace EolentHosting.HostMulti.Migrations.PostgreSql
                     b.Property<DateTimeOffset?>("SettingsDeployedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("SignInClientDeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SignInClientId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("SignInMode")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<string>("SignInProjectId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -1463,7 +1474,7 @@ namespace EolentHosting.HostMulti.Migrations.PostgreSql
 
                             t.HasCheckConstraint("CK_applications_applications_RemovedAt", "\"RemovedAt\" IS NULL OR \"WantedState\" = 'Removed'");
 
-                            t.HasCheckConstraint("CK_applications_applications_SignInMode", "\"SignInMode\" IN ('Oidc', 'Own')");
+                            t.HasCheckConstraint("CK_applications_applications_SignInMode", "\"SignInMode\" IN ('Oidc', 'Own', 'Hosted')");
 
                             t.HasCheckConstraint("CK_applications_applications_TenancyMode", "\"TenancyMode\" IN ('Single', 'Multi')");
 

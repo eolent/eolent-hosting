@@ -26,6 +26,12 @@ public static class ApplicationErrors
     /// <summary>The system sets this value itself (C3, C4).</summary>
     public const string Reserved = "Applications.Settings.Reserved";
 
+    /// <summary>The installation cannot make a sign-in client now: no identity provider is set up for it, or it did not answer. Nothing was saved.</summary>
+    public const string SignInUnavailable = "Applications.SignIn.Unavailable";
+
+    /// <summary>A hosted sign-in is chosen when the application is made and does not change.</summary>
+    public const string SignInFixed = "Applications.SignIn.Fixed";
+
     /// <summary>The application has as many settings, secrets or domains as it may.</summary>
     public const string TooMany = "Applications.Applications.TooMany";
 
@@ -37,6 +43,8 @@ public static class ApplicationErrors
 
     /// <summary>The installation does not allow domains of an application's own (N2).</summary>
     public const string DomainsNotAllowed = "Applications.Domains.NotAllowed";
+
+    internal static EolentException NoSignInClient() => EolentException.Of(SignInUnavailable, 503);
 
     internal static EolentException Conflict(string code, params (string Name, object? Value)[] arguments) => EolentException.Of(code, 409, arguments);
 }

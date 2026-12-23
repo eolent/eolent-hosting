@@ -608,6 +608,16 @@
       "description": "The application is removed, so nothing about it changes."
     },
     {
+      "code": "Applications.SignIn.Unavailable",
+      "status": 503,
+      "description": "The installation could not make a sign-in client for the application now; nothing was saved. Try again, or choose another sign-in mode."
+    },
+    {
+      "code": "Applications.SignIn.Fixed",
+      "status": 409,
+      "description": "A hosted sign-in is chosen when the application is made and does not change."
+    },
+    {
       "code": "Applications.Applications.Busy",
       "status": 409,
       "description": "Another change of the same application was saved first. Nothing was saved; try again."

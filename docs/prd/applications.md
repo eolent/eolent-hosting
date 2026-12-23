@@ -58,7 +58,14 @@
 - **N3.** A new domain is **pending** until the operator has seen that it resolves to this server. Only then is it routed and a certificate requested. A name at or below the installation's root domain is refused. A pending domain says which DNS record is expected, and is checked every 5 minutes for 7 days, then on request.
 - **N4.** Every address is served over HTTPS with an automatically renewed certificate. Plain HTTP redirects.
 - **N5.** One address is the **primary** one; the others redirect to it. Adding, removing or choosing a domain does not restart the application.
-- **N6.** The identity provider must know an `oidc` application's addresses. The system cannot do that; it shows the exact redirect addresses to register, and shows them again when the primary address changes.
+- **N6.** The identity provider must know an `oidc` application's addresses. The system cannot do that for an `Oidc` application (it shows the exact redirect addresses to register, and shows them again when the primary address changes); for a `Hosted` one it registers them itself (S4).
+
+### Hosted sign-in (plan HOSTING-APP-SIGN-IN-PLAN)
+
+- **S1.** An application whose sign-in mode is `Hosted` gets a project and a public web client at the installation's identity provider, in one dedicated organisation, **before** the application row is saved. If the provider is not set up or does not answer, the answer is 503 `Applications.SignIn.Unavailable` and nothing is saved; a row that is refused afterwards (the short name is taken) deletes the project again.
+- **S2.** The project is named `app-<application id>`; the call is repeatable (a retry finds the project by that name). The ids are kept on the application and shown as `signInClient` (project id and client id; there is no secret).
+- **S3.** The mode `Hosted` is chosen when the application is made; it does not change to or from `Hosted` afterwards (`Applications.SignIn.Fixed`).
+- **S4.** The client's redirect address is `https://<host>/callback` and its post-logout address `https://<host>` (no trailing slash), exactly, for every address of the application; its grant types are the authorization code and the refresh token; it is public (no secret) and uses PKCE. Before an address is known a name that cannot resolve stands in (`<short name>.invalid`).
 
 ### Uploads
 
