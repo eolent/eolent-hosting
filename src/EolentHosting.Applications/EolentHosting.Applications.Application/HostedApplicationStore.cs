@@ -40,9 +40,23 @@ public interface IHostedApplicationStore
     /// <summary>The applications that are wanted running and are not removed: the ones that get addresses (N1).</summary>
     Task<IReadOnlyList<HostedApplication>> RunningAsync(CancellationToken cancellationToken);
 
+    /// <summary>Everything the table of addresses needs, of the applications of all tenants: the proxy is one for the whole installation, so its table is too (N1). Read without the tenant filter, as the operator's other cross-tenant questions are.</summary>
+    Task<IReadOnlyList<RoutedApplication>> RoutedAsync(CancellationToken cancellationToken);
+
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(HostedApplication entity);
 }
+
+/// <summary>One own domain of an application that is routed: only the active ones are given.</summary>
+/// <param name="Host">The host name.</param>
+/// <param name="IsPrimary">Whether it is the chosen primary domain.</param>
+public sealed record RoutedDomain(string Host, bool IsPrimary);
+
+/// <summary>An application that runs and has a release, as the table of addresses sees it.</summary>
+/// <param name="Slug">The short name.</param>
+/// <param name="Web">Whether the release it runs has a web project.</param>
+/// <param name="Domains">Its active own domains.</param>
+public sealed record RoutedApplication(string Slug, bool Web, IReadOnlyList<RoutedDomain> Domains);
 
 /// <summary>The settings, secrets and domains of an application. An application has few of each, so they are read whole (tracked, by name).</summary>
 public interface IApplicationPartsStore

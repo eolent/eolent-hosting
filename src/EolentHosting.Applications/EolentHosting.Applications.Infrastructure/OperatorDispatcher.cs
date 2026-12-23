@@ -25,6 +25,12 @@ internal sealed record ClaimableTask(Guid Id, Guid TenantId, Guid ApplicationId)
 /// <summary>An application that is not removed, and whose it is.</summary>
 internal sealed record ApplicationOwner(string Slug, Guid TenantId);
 
+/// <summary>A row of the cross-tenant routing question.</summary>
+internal sealed record RoutedRow(Guid Id, string Slug, bool Web);
+
+/// <summary>A row of the cross-tenant domain question.</summary>
+internal sealed record RoutedDomainRow(Guid ApplicationId, string HostName, bool IsPrimary);
+
 /// <summary>
 /// The four questions of this module that have no tenant: what can be claimed on a server, whose a task is, which uploads exist, and whose the applications of a report are. They are raw SQL because the data layer rightly filters everything else.
 /// They answer ids only; whatever is done with them runs in the tenant of the row.
@@ -49,6 +55,21 @@ internal static class AcrossTenants
     /// <summary>The applications that are not removed and have one of these short names, with their tenants (T12).</summary>
     public static Task<List<ApplicationOwner>> OwnersAsync(this EolentDbContext context, IReadOnlyList<string> slugs, CancellationToken cancellationToken)
         => context.Database.SqlQuery<ApplicationOwner>($"""select a."Slug", a."TenantId" from applications_applications a where a."RemovedAt" is null and a."Slug" = any({slugs.ToArray()})""").ToListAsync(cancellationToken);
+
+    /// <summary>The applications that run and have a release, of all tenants, with whether the release has a web project (N1).</summary>
+    public static Task<List<RoutedRow>> RoutedApplicationsAsync(this EolentDbContext context, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<RoutedRow>($"""
+            select a."Id", a."Slug", coalesce(u."HasWeb", false) as "Web"
+            from applications_applications a
+            left join applications_releases r on r."Id" = a."CurrentReleaseId"
+            left join applications_uploads u on u."Id" = r."UploadId"
+            where a."RemovedAt" is null and a."WantedState" = 'Running' and a."CurrentReleaseId" is not null
+            order by a."Slug"
+            """).ToListAsync(cancellationToken);
+
+    /// <summary>The active own domains of the applications of all tenants (N1).</summary>
+    public static Task<List<RoutedDomainRow>> ActiveDomainsAsync(this EolentDbContext context, IReadOnlyList<Guid> applicationIds, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<RoutedDomainRow>($"""select d."ApplicationId", d."HostName", coalesce(d."IsPrimary", false) as "IsPrimary" from applications_domains d where d."State" = 'Active' and d."ApplicationId" = any({applicationIds.ToArray()})""").ToListAsync(cancellationToken);
 
     /// <summary>Those of the uploads that still own their file.</summary>
     public static Task<List<Guid>> WithFileAsync(this EolentDbContext context, IReadOnlyList<Guid> uploadIds, CancellationToken cancellationToken)

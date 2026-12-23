@@ -58,6 +58,8 @@ public sealed class ApplicationsModule : EolentModule
             provider.GetRequiredService<InstallationSettings>(),
             EgressHosts.HostOf(provider.GetRequiredService<IConfiguration>()["Authentication:Authority"])));
         services.TryAddScoped<DomainChecks>();
+        services.TryAddSingleton<RoutingMemory>();
+        services.TryAddScoped<RoutingReconciler>();
         services.TryAddEnumerable([
             ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, DeployHandler>(),
@@ -75,6 +77,7 @@ public sealed class ApplicationsModule : EolentModule
         services.AddEolentJob<EndLostTasksJob>(EndLostTasksJob.Name);
         services.AddEolentJob<PruneReleasesJob>(PruneReleasesJob.Name);
         services.AddEolentJob<CheckDomainsJob>(CheckDomainsJob.Name);
+        services.AddEolentJob<ReconcileRoutingJob>(ReconcileRoutingJob.Name);
 
         // The values of the secrets are protected per row; the host needs AddEolentDataProtection (hub ADR 0026).
         services.AddEolentSecretColumn(ApplicationSecrets.Value);

@@ -173,6 +173,7 @@ A deployment that is `lost` is published as `.failed` with that state. Events ca
 | Job | When | What |
 |---|---|---|
 | `Applications.Tasks.EndLost` | every minute | T5 |
+| `Applications.Routing.Reconcile` | every 5 minutes | asks for the table of addresses when it differs from the one asked for last by this process (so after a start, a root domain that was set, an address that changed) |
 | `Applications.Domains.Check` | every 5 minutes | asks the operator to check pending domains (N3) and, once an hour, active ones |
 | `Applications.Releases.Prune` | daily | R4, U6, and what is older than 30 days: finished tasks and the logs of deployments |
 | `Applications.Logs.Clear` | every 10 minutes | L2 |
