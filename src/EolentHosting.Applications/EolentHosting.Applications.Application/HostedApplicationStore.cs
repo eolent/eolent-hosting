@@ -43,6 +43,9 @@ public interface IHostedApplicationStore
     /// <summary>Everything the table of addresses needs, of the applications of all tenants: the proxy is one for the whole installation, so its table is too (N1). Read without the tenant filter, as the operator's other cross-tenant questions are.</summary>
     Task<IReadOnlyList<RoutedApplication>> RoutedAsync(CancellationToken cancellationToken);
 
+    /// <summary>The applications of the current tenant that are not removed and have a sign-in client at the identity provider (not tracked).</summary>
+    Task<IReadOnlyList<HostedApplication>> WithSignInClientsAsync(CancellationToken cancellationToken);
+
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(HostedApplication entity);
 }

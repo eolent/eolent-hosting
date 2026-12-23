@@ -88,6 +88,7 @@ public sealed class ApplicationsModule : EolentModule
         services.TryAddScoped<DomainChecks>();
         services.TryAddSingleton<RoutingMemory>();
         services.TryAddScoped<RoutingReconciler>();
+        services.TryAddScoped<SignInUpkeep>();
         services.TryAddEnumerable([
             ServiceDescriptor.Scoped<IOperatorTaskHandler, BuildHandler>(),
             ServiceDescriptor.Scoped<IOperatorTaskHandler, DeployHandler>(),
@@ -106,6 +107,7 @@ public sealed class ApplicationsModule : EolentModule
         services.AddEolentJob<PruneReleasesJob>(PruneReleasesJob.Name);
         services.AddEolentJob<CheckDomainsJob>(CheckDomainsJob.Name);
         services.AddEolentJob<ReconcileRoutingJob>(ReconcileRoutingJob.Name);
+        services.AddEolentJob<SignInUpkeepJob>(SignInUpkeepJob.Name);
 
         // The values of the secrets are protected per row; the host needs AddEolentDataProtection (hub ADR 0026).
         services.AddEolentSecretColumn(ApplicationSecrets.Value);

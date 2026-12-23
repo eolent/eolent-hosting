@@ -586,6 +586,21 @@
         "backoff": "PT1S"
       },
       "missedRuns": "skip"
+    },
+    {
+      "name": "Applications.SignIn.Upkeep",
+      "displayName": "Set the sign-in addresses of the applications' clients at the identity provider when they differ",
+      "schedule": {
+        "cron": "* * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT1M",
+      "retry": {
+        "maxAttempts": 1,
+        "backoff": "PT1S"
+      },
+      "missedRuns": "skip"
     }
   ],
   "errors": [

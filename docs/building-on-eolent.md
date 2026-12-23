@@ -268,3 +268,7 @@ A routing task runs in the tenant of the application that asked, but the proxy i
 ## Hosted sign-in, step C2 (settings, administrator, default mode)
 
 `HostedApplicationService.CreateAsync` takes the creator's verified address (the Api layer reads `email` and `email_verified` from the access token; no dependency on the identity module) and writes the four identity settings from the client it made (`AddHostedSettings`), plus `ADMINISTRATOR_EMAIL` for a single-organisation application. `ApplicationPartsService` refuses by hand what `ValueNames.HostedGenerated` names in a hosted application. The default sign-in mode is `Hosted` when `ISignInClients.IsAvailable`. The test provider is off by default (`FakeSignInClients.Available`), so older tests keep their `Oidc` default.
+
+## Hosted sign-in, step C3 (the addresses are kept in step)
+
+`SignInUpkeep` (Application layer) and its job `Applications.SignIn.Upkeep` (every minute, per tenant, declared in `module.json`): for each application with a client (`IHostedApplicationStore.WithSignInClientsAsync`) it builds the hosts with `SignInAddresses.Hosts`, compares with `ISignInClients.GetAsync` using `SignInAddresses.Matches` (sets of exact strings, grants included) and calls `SetAddressesAsync` on a difference. A missing client is only logged here (the reconciler of C5 deals with it).

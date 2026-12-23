@@ -100,6 +100,16 @@ public static class SignInAddresses
     /// <summary>The scope the web project asks for: the profile, a refresh token, and the project's audience.</summary>
     public static string Scope(string projectId) => "openid profile email offline_access urn:zitadel:iam:org:project:id:" + projectId + ":aud";
 
+    /// <summary>Whether the client's registered addresses and grants are exactly those of <paramref name="hosts"/> (compared as sets of exact strings).</summary>
+    public static bool Matches(SignInClientState state, IReadOnlyList<string> hosts)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(hosts);
+        return state.RedirectUris.ToHashSet(StringComparer.Ordinal).SetEquals(hosts.Select(Redirect))
+            && state.PostLogoutRedirectUris.ToHashSet(StringComparer.Ordinal).SetEquals(hosts.Select(PostLogout))
+            && state.GrantTypes.ToHashSet(StringComparer.Ordinal).SetEquals(["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"]);
+    }
+
     /// <summary>The hosts an application is reached at: under the root domain, then each own domain that is active. Before an address is known a name that cannot resolve stands in, because the provider wants one redirect address.</summary>
     public static IReadOnlyList<string> Hosts(string slug, string? rootDomain, IEnumerable<ApplicationDomain> ownDomains)
     {

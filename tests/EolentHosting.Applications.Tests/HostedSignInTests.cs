@@ -4,6 +4,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Eolent.Kernel.Settings;
+using EolentHosting.Applications.Application;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EolentHosting.Applications.Tests;
 
@@ -160,5 +163,42 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
         // The administrator is an ordinary setting.
         var admin = list.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "ADMINISTRATOR_EMAIL");
         Assert.Equal("boss@example.test", admin.GetProperty("value").GetString());
+    }
+
+    private Task<int> UpkeepAsync() => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services => await services.GetRequiredService<SignInUpkeep>().RunAsync(default));
+
+    [Fact]
+    public async Task C3_the_upkeep_sets_the_exact_addresses_when_the_root_domain_comes_and_when_they_drift_and_otherwise_leaves_them()
+    {
+        await CreateAsync("shop");
+        var client = _host.SignIn.Projects.Single().Value;
+        Assert.Equal(["shop.invalid"], client.Hosts);
+
+        // The root domain is set later: the placeholder gives way to the real address.
+        await _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+        {
+            await services.GetRequiredService<ISettings>().SetAsync(InstallationSettings.RootDomain, SettingLevel.Tenant, "apps.example.test", new SettingContext(ApplicationsApiHost.TenantA, null));
+            return 0;
+        });
+        Assert.Equal(1, await UpkeepAsync());
+        Assert.Equal(["shop.apps.example.test"], client.Hosts);
+        var state = await _host.SignIn.GetAsync(new SignInClient(_host.SignIn.Projects.Single().Key, client.ClientId), default);
+        Assert.Equal(["https://shop.apps.example.test/callback"], state!.RedirectUris);
+        Assert.Equal(["https://shop.apps.example.test"], state.PostLogoutRedirectUris);
+
+        // Nothing differs: nothing is sent.
+        Assert.Equal(0, await UpkeepAsync());
+
+        // Somebody changed the client at the provider: it is put back.
+        client.Hosts = ["shop.apps.example.test", "evil.example.test"];
+        Assert.Equal(1, await UpkeepAsync());
+        Assert.Equal(["shop.apps.example.test"], client.Hosts);
+
+        // A provider that does not answer is not an error of the job, and the next run does it.
+        client.Hosts = [];
+        _host.SignIn.Down = true;
+        Assert.Equal(0, await UpkeepAsync());
+        _host.SignIn.Down = false;
+        Assert.Equal(1, await UpkeepAsync());
     }
 }
