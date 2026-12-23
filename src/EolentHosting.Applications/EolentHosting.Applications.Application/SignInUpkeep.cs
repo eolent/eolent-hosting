@@ -32,7 +32,8 @@ public sealed partial class SignInUpkeep(IHostedApplicationStore applications, I
         var root = await settings.RootDomainAsync(cancellationToken).ConfigureAwait(false);
         var domains = (await parts.DomainsOfAsync([.. rows.Select(static r => r.Id)], cancellationToken).ConfigureAwait(false)).Where(static d => d.State == DomainStates.Active).ToLookup(static d => d.ApplicationId);
         var changed = 0;
-        foreach (var row in rows)
+        // In a different order at each run: a run that is cut short by the timeout does not always leave the same applications for last.
+        foreach (var row in rows.OrderBy(static _ => Random.Shared.Next()))
         {
             var client = new SignInClient(row.SignInProjectId!, row.SignInClientId!);
             var hosts = SignInAddresses.Hosts(row.Slug, root, domains[row.Id]);
@@ -55,18 +56,18 @@ public sealed partial class SignInUpkeep(IHostedApplicationStore applications, I
                 changed++;
                 LogSet(logger, row.Id, hosts.Count);
             }
-            catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException)
+            catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException) when(!cancellationToken.IsCancellationRequested)
             {
                 // Not fatal for the others; the next run tries again.
                 LogFailed(logger, row.Id, exception.GetType().Name);
             }
+            }
+
+            return changed;
         }
 
-        return changed;
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Sign-in addresses of application {ApplicationId} set ({Hosts} hosts)")]
-    private static partial void LogSet(ILogger logger, Guid applicationId, int hosts);
+        [LoggerMessage(Level = LogLevel.Information, Message = "Sign-in addresses of application {ApplicationId} set ({Hosts} hosts)")]
+        private static partial void LogSet(ILogger logger, Guid applicationId, int hosts);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The sign-in client of application {ApplicationId} is not at the identity provider")]
     private static partial void LogMissing(ILogger logger, Guid applicationId);
