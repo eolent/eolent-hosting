@@ -25,7 +25,14 @@ public sealed partial class SignInUpkeep(IHostedApplicationStore applications, I
             return 0;
         }
 
+        // The addresses first: a backlog of removals at a provider that is slow must not use up the minute that the addresses need.
+        var changed = await KeepAddressesAsync(cancellationToken).ConfigureAwait(false);
         await RetryRemovalsAsync(cancellationToken).ConfigureAwait(false);
+        return changed;
+    }
+
+    private async Task<int> KeepAddressesAsync(CancellationToken cancellationToken)
+    {
         var rows = await applications.WithSignInClientsAsync(cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
         {
