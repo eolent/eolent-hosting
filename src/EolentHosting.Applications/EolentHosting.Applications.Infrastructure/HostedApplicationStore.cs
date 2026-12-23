@@ -37,6 +37,8 @@ public sealed class ApplicationsModel : IModuleModel
             entity.Property(static e => e.Server).HasMaxLength(50).IsRequired();
             entity.Property(static e => e.TenancyMode).HasMaxLength(10).IsRequired();
             entity.Property(static e => e.SignInMode).HasMaxLength(10).IsRequired();
+            entity.Property(static e => e.SignInProjectId).HasMaxLength(40);
+            entity.Property(static e => e.SignInClientId).HasMaxLength(40);
             entity.Property(static e => e.Egress).HasMaxLength(10).IsRequired().HasDefaultValue(EgressModes.Open);
             entity.Property(static e => e.WantedState).HasMaxLength(10).IsRequired();
             entity.Property(static e => e.ObservedState).HasMaxLength(10).IsRequired();

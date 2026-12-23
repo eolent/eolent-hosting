@@ -30,10 +30,12 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
     private readonly IOutbox _outbox;
     private readonly IIdGenerator _ids;
     private readonly TimeProvider _time;
+    private readonly ISignInClients _signIn;
 
     /// <summary>Creates the service.</summary>
-    public HostedApplicationService(IHostedApplicationStore store, IApplicationPartsStore parts, GeneratedSecrets generated, InstallationSettings settings, IUnitOfWork unit, IOutbox outbox, IIdGenerator ids, TimeProvider time)
+    public HostedApplicationService(IHostedApplicationStore store, IApplicationPartsStore parts, GeneratedSecrets generated, InstallationSettings settings, IUnitOfWork unit, IOutbox outbox, IIdGenerator ids, TimeProvider time, ISignInClients signIn)
     {
+        _signIn = signIn;
         _store = store;
         _parts = parts;
         _generated = generated;
@@ -62,6 +64,7 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
             UpdatedAt = now,
         };
         entity.SetModes(request.TenancyMode ?? TenancyModes.OneOrganisation, request.SignInMode ?? SignInModes.Oidc);
+        var signInClient = entity.SignInMode == SignInModes.Hosted ? await MakeSignInClientAsync(entity, cancellationToken).ConfigureAwait(false) : null;
 
         // Never from the request: whether an application may reach the internet is set from its plan, by people who may (SetEgressAsync).
         entity.SetEgress(await _settings.EgressDefaultAsync(cancellationToken).ConfigureAwait(false), now);
@@ -74,11 +77,52 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
         }
         catch (UniqueViolationException)
         {
+            // The client was made before the row was saved; a row that was refused leaves no client behind (the reconciler finds one that this misses).
+            await ForgetSignInClientAsync(signInClient, cancellationToken).ConfigureAwait(false);
+
             // The only unique index a new row can meet is the one of the short name (X2).
             throw ApplicationErrors.Conflict(ApplicationErrors.SlugTaken, ("slug", request.Slug));
         }
 
         return entity;
+    }
+
+    // Makes the project and the client at the identity provider, before the row is saved: an application that could not get one is not made (plan HOSTING-APP-SIGN-IN-PLAN, AD1).
+    private async Task<SignInClient> MakeSignInClientAsync(HostedApplication entity, CancellationToken cancellationToken)
+    {
+        if (!_signIn.IsAvailable)
+        {
+            throw ApplicationErrors.NoSignInClient();
+        }
+
+        try
+        {
+            var hosts = SignInAddresses.Hosts(entity.Slug, await _settings.RootDomainAsync(cancellationToken).ConfigureAwait(false), []);
+            var client = await _signIn.EnsureAsync(entity.Id, hosts, cancellationToken).ConfigureAwait(false);
+            entity.SetSignInClient(client.ProjectId, client.ClientId);
+            return client;
+        }
+        catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException)
+        {
+            throw ApplicationErrors.NoSignInClient();
+        }
+    }
+
+    private async Task ForgetSignInClientAsync(SignInClient? client, CancellationToken cancellationToken)
+    {
+        if (client is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = await _signIn.DeleteAsync(client.ProjectId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            // Left for the reconciler: a project of the organisation that no application owns.
+        }
     }
 
     /// <summary>One application of the current tenant; <see cref="EolentException.NotFound"/> when there is none.</summary>
@@ -102,6 +146,11 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
         if (change == new UpdateHostedApplication())
         {
             return;
+        }
+
+        if (signIn != entity.SignInMode && (signIn == SignInModes.Hosted || entity.SignInMode == SignInModes.Hosted))
+        {
+            throw ApplicationErrors.Conflict(ApplicationErrors.SignInFixed);
         }
 
         var now = _time.GetUtcNow();
