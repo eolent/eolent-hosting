@@ -56,7 +56,8 @@ public static class ApplicationErrors
 /// <param name="SignInMode">How people sign in (A2); <c>Oidc</c> when absent.</param>
 /// <param name="MemoryMegabytes">The memory limit of its host (A6); the installation's default when absent.</param>
 /// <param name="DatabaseMegabytes">The size limit of its database (A8); 5 GB when absent.</param>
-public sealed record CreateHostedApplication(string Name, string Slug, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null, int? DatabaseMegabytes = null);
+/// <param name="AdministratorEmail">The verified address of the first administrator of a hosted application; the creator's own when absent.</param>
+public sealed record CreateHostedApplication(string Name, string Slug, string? TenancyMode = null, string? SignInMode = null, int? MemoryMegabytes = null, int? DatabaseMegabytes = null, string? AdministratorEmail = null);
 
 /// <summary>What a client sends to change an application: a JSON Merge Patch, so an absent property is left alone. None of them can be cleared, and the short name is not among them.</summary>
 /// <param name="Name">The new display name.</param>
