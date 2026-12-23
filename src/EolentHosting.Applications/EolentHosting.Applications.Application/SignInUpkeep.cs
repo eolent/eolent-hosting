@@ -56,7 +56,7 @@ public sealed partial class SignInUpkeep(IHostedApplicationStore applications, I
                 changed++;
                 LogSet(logger, row.Id, hosts.Count);
             }
-            catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException) when(!cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException) && !cancellationToken.IsCancellationRequested
             {
                 // Not fatal for the others; the next run tries again.
                 LogFailed(logger, row.Id, exception.GetType().Name);
