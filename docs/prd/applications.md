@@ -71,6 +71,12 @@
 - **S6.** A hosted application's `AUTHENTICATION_AUTHORITY`, `AUTHENTICATION_AUDIENCE` (the project id), `WEB_CLIENT_ID` and `WEB_SCOPE` are written by the system when it is made; they cannot be added, changed or cleared by hand (409 `Applications.Settings.Reserved`), as a setting or a secret.
 - **S7.** `ADMINISTRATOR_EMAIL` of a hosted single-organisation application is the `administratorEmail` of the request, else the creator's own address when the token carries it verified; when neither is there it is missing and the first deployment is refused until it is set.
 
+- **S8.** Every minute the Console compares each hosted application's client with the application's addresses (the one under the root domain and every active own domain) and sets the redirect and post-logout addresses of the client when they differ, as exact strings; a provider that does not answer is tried again at the next run.
+
+- **S9.** When a hosted application is removed its project at the identity provider is deleted, and the application's record says when the deletion was confirmed (`SignInClientDeletedAt`); when the provider does not answer the removal still succeeds and the upkeep deletes the project later, retrying until it is confirmed.
+- **S10.** A client that is gone at the provider is made again by the upkeep with a new id; the identity settings follow and the application shows an undeployed change (its web project needs a new build).
+- **S11.** Every 5 minutes a reconciler compares the customers' organisation at the identity provider with the records of all tenants and alerts (error log and the counter `eolent_signin_reconcile_findings` by kind) on: a project that no application owns, a project that stayed although its deletion was confirmed, an application without a project, and any user or member besides the machine user. It never deletes an orphan itself.
+
 ### Uploads
 
 - **U1.** A person with the right uploads one compressed archive for an application. The size limit is a setting (default 200 MB, and 1 GB unpacked).

@@ -133,6 +133,18 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
         => await context.Set<HostedApplication>().AsNoTracking().Where(static e => e.RemovedAt == null && e.WantedState == WantedStates.Running).OrderBy(static e => e.Slug).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> WithSignInClientsAsync(CancellationToken cancellationToken)
+        => await context.Set<HostedApplication>().AsNoTracking().Where(static e => e.RemovedAt == null && e.SignInProjectId != null && e.SignInClientId != null).OrderBy(static e => e.Slug).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<HostedApplication>> RemovedWithClientsAsync(CancellationToken cancellationToken)
+        => await context.Set<HostedApplication>().Where(static e => e.RemovedAt != null && e.SignInProjectId != null && e.SignInClientDeletedAt == null).OrderBy(static e => e.RemovedAt).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SignInRecord>> SignInRecordsAsync(CancellationToken cancellationToken)
+        => [.. (await context.SignInRecordsAsync(cancellationToken).ConfigureAwait(false)).Select(static r => new SignInRecord(r.Id, r.ProjectId, r.Removed, r.ClientDeleted))];
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<RoutedApplication>> RoutedAsync(CancellationToken cancellationToken)
     {
         var rows = await context.RoutedApplicationsAsync(cancellationToken).ConfigureAwait(false);

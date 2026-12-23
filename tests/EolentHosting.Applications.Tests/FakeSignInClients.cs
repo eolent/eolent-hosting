@@ -94,7 +94,7 @@ public sealed class FakeSignInClients : ISignInClients
         Check();
         lock (_lock)
         {
-            return Task.FromResult(new SignInOrganisation([.. Projects.Select(static p => (p.Key, p.Value.Name))], ["machine", .. People], ["machine", .. People]));
+            return Task.FromResult(new SignInOrganisation([.. Projects.Select(static p => (p.Key, p.Value.Name))], ["console-apps", .. People], ["console-apps", .. People]));
         }
     }
 

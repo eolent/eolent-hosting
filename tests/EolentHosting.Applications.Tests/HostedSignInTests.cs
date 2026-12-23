@@ -4,6 +4,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Eolent.Kernel.Settings;
+using EolentHosting.Applications.Application;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EolentHosting.Applications.Tests;
 
@@ -160,5 +163,76 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
         // The administrator is an ordinary setting.
         var admin = list.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "ADMINISTRATOR_EMAIL");
         Assert.Equal("boss@example.test", admin.GetProperty("value").GetString());
+    }
+
+    private Task<int> UpkeepAsync() => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services => await services.GetRequiredService<SignInUpkeep>().RunAsync(default));
+
+    [Fact]
+    public async Task C3_the_upkeep_sets_the_exact_addresses_when_the_root_domain_comes_and_when_they_drift_and_otherwise_leaves_them()
+    {
+        await CreateAsync("shop");
+        var client = _host.SignIn.Projects.Single().Value;
+        Assert.Equal(["shop.invalid"], client.Hosts);
+
+        // The root domain is set later: the placeholder gives way to the real address.
+        await _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+        {
+            await services.GetRequiredService<ISettings>().SetAsync(InstallationSettings.RootDomain, SettingLevel.Tenant, "apps.example.test", new SettingContext(ApplicationsApiHost.TenantA, null));
+            return 0;
+        });
+        Assert.Equal(1, await UpkeepAsync());
+        Assert.Equal(["shop.apps.example.test"], client.Hosts);
+        var state = await _host.SignIn.GetAsync(new SignInClient(_host.SignIn.Projects.Single().Key, client.ClientId), default);
+        Assert.Equal(["https://shop.apps.example.test/callback"], state!.RedirectUris);
+        Assert.Equal(["https://shop.apps.example.test"], state.PostLogoutRedirectUris);
+
+        // Nothing differs: nothing is sent.
+        Assert.Equal(0, await UpkeepAsync());
+
+        // Somebody changed the client at the provider: it is put back.
+        client.Hosts = ["shop.apps.example.test", "evil.example.test"];
+        Assert.Equal(1, await UpkeepAsync());
+        Assert.Equal(["shop.apps.example.test"], client.Hosts);
+
+        // A provider that does not answer is not an error of the job, and the next run does it.
+        client.Hosts = [];
+        _host.SignIn.Down = true;
+        Assert.Equal(0, await UpkeepAsync());
+        _host.SignIn.Down = false;
+        Assert.Equal(1, await UpkeepAsync());
+    }
+
+    private Task<SignInFindings?> ReconcileAsync() => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services => await services.GetRequiredService<SignInReconciler>().RunAsync(default));
+
+    [Fact]
+    public async Task C5_the_reconciler_finds_orphans_and_people_and_the_upkeep_makes_a_lost_client_again()
+    {
+        var (_, body) = await CreateAsync("shop", administratorEmail: "boss@example.test");
+        var id = body.GetProperty("id").GetString()!;
+        var oldClient = _host.SignIn.Projects.Single();
+        Assert.True((await ReconcileAsync())!.IsClean);
+
+        // A project that no application owns, and a person in the organisation.
+        _host.SignIn.Projects["stray"] = new FakeSignInClients.FakeClient("app-" + Guid.NewGuid().ToString("D"), "cstray");
+        _host.SignIn.People.Add("somebody");
+        var found = (await ReconcileAsync())!;
+        Assert.Equal(["stray"], found.Orphans);
+        Assert.Equal(["somebody", "members:2"], found.Strangers);
+        _ = _host.SignIn.Projects.Remove("stray");
+        _host.SignIn.People.Clear();
+
+        // The client is lost at the provider: it is reported, the upkeep makes it again with a new id and the settings follow.
+        _ = _host.SignIn.Projects.Remove(oldClient.Key);
+        Assert.Single((await ReconcileAsync())!.Missing);
+        Assert.Equal(1, await UpkeepAsync());
+        var made = _host.SignIn.Projects.Single();
+        Assert.NotEqual(oldClient.Key, made.Key);
+        Assert.True((await ReconcileAsync())!.IsClean);
+        var settings = await ValueAsync(HttpMethod.Get, id, "settings");
+        var clientId = settings.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "WEB_CLIENT_ID").GetProperty("value").GetString();
+        Assert.Equal(made.Value.ClientId, clientId);
+        using var response = await _admin.GetAsync(new Uri("/api/v1/applications/" + id, UriKind.Relative));
+        var application = await ApplicationsApiHost.ReadAsync(response);
+        Assert.Equal(made.Key, application.GetProperty("signInClient").GetProperty("projectId").GetString());
     }
 }

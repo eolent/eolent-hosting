@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using EolentHosting.Applications.Api;
+using EolentHosting.Applications.Application;
 using EolentHosting.Applications.Application.Deployments;
 using EolentHosting.Applications.Application.Tasks;
 using EolentHosting.Applications.Contracts;
@@ -819,6 +820,39 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await DoneAsync(task);
         await NothingElseAsync();
         Assert.Equal(HttpStatusCode.Created, (await SendAsync(_admin, HttpMethod.Post, "/api/v1/applications", new { name = "again", slug = "tickets" })).Status);
+    }
+
+    [Fact]
+    public async Task C5_the_removal_of_a_hosted_application_deletes_its_project_and_a_provider_that_did_not_answer_is_asked_again_by_the_upkeep()
+    {
+        _host.SignIn.Available = true;
+        var first = await ApplicationAsync("tickets");
+        var second = await ApplicationAsync("orders");
+        Assert.Equal(2, _host.SignIn.Projects.Count);
+        foreach (var path in new[] { first, second })
+        {
+            await DeployAsync(path);
+            await RunAsync();
+        }
+
+        // The provider answers: the project goes with the application.
+        await PostAsync(first + "/actions/remove", new { name = "tickets" });
+        await DoneAsync(await NextAsync(TaskKinds.Remove));
+        Assert.Single(_host.SignIn.Projects);
+        Assert.Equal("orders", Text(await GetAsync(second), "slug"));
+
+        // The provider does not answer: the application is removed all the same, its project stays, and the upkeep deletes it later.
+        _host.SignIn.Down = true;
+        await PostAsync(second + "/actions/remove", new { name = "orders" });
+        await DoneAsync(await NextAsync(TaskKinds.Remove));
+        Assert.Single(_host.SignIn.Projects);
+        _host.SignIn.Down = false;
+        await _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+        {
+            _ = await services.GetRequiredService<SignInUpkeep>().RunAsync(default);
+            return 0;
+        });
+        Assert.Empty(_host.SignIn.Projects);
     }
 
     [Fact]
