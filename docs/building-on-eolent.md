@@ -272,3 +272,7 @@ A routing task runs in the tenant of the application that asked, but the proxy i
 ## Hosted sign-in, step C3 (the addresses are kept in step)
 
 `SignInUpkeep` (Application layer) and its job `Applications.SignIn.Upkeep` (every minute, per tenant, declared in `module.json`): for each application with a client (`IHostedApplicationStore.WithSignInClientsAsync`) it builds the hosts with `SignInAddresses.Hosts`, compares with `ISignInClients.GetAsync` using `SignInAddresses.Matches` (sets of exact strings, grants included) and calls `SetAddressesAsync` on a difference. A missing client is only logged here (the reconciler of C5 deals with it).
+
+## Hosted sign-in, step C5 (removal and the reconciler)
+
+`RemovalHandler` deletes the project of a removed hosted application and records `SignInClientDeletedAt` when it is confirmed; `SignInUpkeep` retries the removals that are not confirmed (`IHostedApplicationStore.RemovedWithClientsAsync`, tracked) and, when `GetAsync` finds no client, makes it again (`RecreateAsync`: new ids, the identity settings follow, `MarkSettingsChanged`). `SignInReconciler` and its job `Applications.SignIn.Reconcile` look at the whole organisation: the records of all tenants come from the raw-SQL question `SignInRecordsAsync` in `AcrossTenants` (no `IgnoreQueryFilters`); it reports through error logs that start with `ALERT` and the counter `eolent_signin_reconcile_findings`, and never deletes. Rows of removed applications stay (they are the record), so nothing purges them before the deletion is confirmed.

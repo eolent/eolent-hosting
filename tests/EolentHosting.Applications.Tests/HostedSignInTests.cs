@@ -201,4 +201,38 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
         _host.SignIn.Down = false;
         Assert.Equal(1, await UpkeepAsync());
     }
+
+    private Task<SignInFindings?> ReconcileAsync() => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services => await services.GetRequiredService<SignInReconciler>().RunAsync(default));
+
+    [Fact]
+    public async Task C5_the_reconciler_finds_orphans_and_people_and_the_upkeep_makes_a_lost_client_again()
+    {
+        var (_, body) = await CreateAsync("shop", administratorEmail: "boss@example.test");
+        var id = body.GetProperty("id").GetString()!;
+        var oldClient = _host.SignIn.Projects.Single();
+        Assert.True((await ReconcileAsync())!.IsClean);
+
+        // A project that no application owns, and a person in the organisation.
+        _host.SignIn.Projects["stray"] = new FakeSignInClients.FakeClient("app-" + Guid.NewGuid().ToString("D"), "cstray");
+        _host.SignIn.People.Add("somebody");
+        var found = (await ReconcileAsync())!;
+        Assert.Equal(["stray"], found.Orphans);
+        Assert.Equal(["somebody", "members:2"], found.Strangers);
+        _ = _host.SignIn.Projects.Remove("stray");
+        _host.SignIn.People.Clear();
+
+        // The client is lost at the provider: it is reported, the upkeep makes it again with a new id and the settings follow.
+        _ = _host.SignIn.Projects.Remove(oldClient.Key);
+        Assert.Single((await ReconcileAsync())!.Missing);
+        Assert.Equal(1, await UpkeepAsync());
+        var made = _host.SignIn.Projects.Single();
+        Assert.NotEqual(oldClient.Key, made.Key);
+        Assert.True((await ReconcileAsync())!.IsClean);
+        var settings = await ValueAsync(HttpMethod.Get, id, "settings");
+        var clientId = settings.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "WEB_CLIENT_ID").GetProperty("value").GetString();
+        Assert.Equal(made.Value.ClientId, clientId);
+        using var response = await _admin.GetAsync(new Uri("/api/v1/applications/" + id, UriKind.Relative));
+        var application = await ApplicationsApiHost.ReadAsync(response);
+        Assert.Equal(made.Key, application.GetProperty("signInClient").GetProperty("projectId").GetString());
+    }
 }

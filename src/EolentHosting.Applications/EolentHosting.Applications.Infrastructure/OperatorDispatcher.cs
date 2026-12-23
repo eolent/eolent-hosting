@@ -28,6 +28,9 @@ internal sealed record ApplicationOwner(string Slug, Guid TenantId);
 /// <summary>A row of the cross-tenant routing question.</summary>
 internal sealed record RoutedRow(Guid Id, string Slug, bool Web);
 
+/// <summary>A row of the cross-tenant sign-in question.</summary>
+internal sealed record SignInRow(Guid Id, string ProjectId, bool Removed, bool ClientDeleted);
+
 /// <summary>A row of the cross-tenant domain question.</summary>
 internal sealed record RoutedDomainRow(Guid ApplicationId, string HostName, bool IsPrimary);
 
@@ -65,6 +68,13 @@ internal static class AcrossTenants
             left join applications_uploads u on u."Id" = r."UploadId"
             where a."RemovedAt" is null and a."WantedState" = 'Running' and a."CurrentReleaseId" is not null
             order by a."Slug"
+            """).ToListAsync(cancellationToken);
+
+    /// <summary>The sign-in clients of the applications of all tenants, as the records say (the reconciler of the sign-in clients).</summary>
+    public static Task<List<SignInRow>> SignInRecordsAsync(this EolentDbContext context, CancellationToken cancellationToken)
+        => context.Database.SqlQuery<SignInRow>($"""
+            select a."Id", a."SignInProjectId" as "ProjectId", a."RemovedAt" is not null as "Removed", a."SignInClientDeletedAt" is not null as "ClientDeleted"
+            from applications_applications a where a."SignInProjectId" is not null
             """).ToListAsync(cancellationToken);
 
     /// <summary>The active own domains of the applications of all tenants (N1).</summary>

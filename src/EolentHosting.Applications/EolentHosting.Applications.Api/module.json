@@ -601,6 +601,21 @@
         "backoff": "PT1S"
       },
       "missedRuns": "skip"
+    },
+    {
+      "name": "Applications.SignIn.Reconcile",
+      "displayName": "Compare the customers' organisation at the identity provider with the records and alert on what differs",
+      "schedule": {
+        "cron": "*/5 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT1M",
+      "retry": {
+        "maxAttempts": 1,
+        "backoff": "PT1S"
+      },
+      "missedRuns": "skip"
     }
   ],
   "errors": [

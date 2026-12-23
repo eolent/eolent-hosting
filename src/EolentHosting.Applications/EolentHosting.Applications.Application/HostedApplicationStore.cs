@@ -46,9 +46,22 @@ public interface IHostedApplicationStore
     /// <summary>The applications of the current tenant that are not removed and have a sign-in client at the identity provider (not tracked).</summary>
     Task<IReadOnlyList<HostedApplication>> WithSignInClientsAsync(CancellationToken cancellationToken);
 
+    /// <summary>The removed applications of the current tenant whose sign-in client is not confirmed deleted (tracked).</summary>
+    Task<IReadOnlyList<HostedApplication>> RemovedWithClientsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The sign-in clients that the applications of all tenants have or had, as the records say (the reconciler compares them with the identity provider).</summary>
+    Task<IReadOnlyList<SignInRecord>> SignInRecordsAsync(CancellationToken cancellationToken);
+
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(HostedApplication entity);
 }
+
+/// <summary>What the records say about an application's client at the identity provider.</summary>
+/// <param name="ApplicationId">The application.</param>
+/// <param name="ProjectId">The project.</param>
+/// <param name="Removed">Whether the application is removed.</param>
+/// <param name="ClientDeleted">Whether the deletion of the client was confirmed.</param>
+public sealed record SignInRecord(Guid ApplicationId, string ProjectId, bool Removed, bool ClientDeleted);
 
 /// <summary>One own domain of an application that is routed: only the active ones are given.</summary>
 /// <param name="Host">The host name.</param>

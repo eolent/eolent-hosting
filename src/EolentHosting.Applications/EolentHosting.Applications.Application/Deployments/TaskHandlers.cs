@@ -277,7 +277,7 @@ public sealed class StartHandler(IHostedApplicationStore applications, IDeployme
 public sealed class StopHandler(IHostedApplicationStore applications, IDeploymentStore deployments, IOutbox outbox, RoutingRequests routing) : MoveHandler(applications, deployments, outbox, TaskKinds.Stop, DeploymentEvents.Stopped, routing);
 
 /// <summary>Taking an application off the server (A5). The short name is free again when it has succeeded.</summary>
-public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox outbox, TimeProvider time, RoutingRequests routing) : IOperatorTaskHandler
+public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox outbox, TimeProvider time, RoutingRequests routing, ISignInClients signIn) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => TaskKinds.Remove;
@@ -302,8 +302,30 @@ public sealed class RemovalHandler(IHostedApplicationStore applications, IOutbox
         {
             var application = await applications.RequiredAsync(task.ApplicationId, cancellationToken).ConfigureAwait(false);
             application.MarkRemoved(time.GetUtcNow());
+            await DeleteSignInClientAsync(application, cancellationToken).ConfigureAwait(false);
             outbox.Publish(DeploymentEvents.Removed, application);
             await routing.RequestAsync(application.Id, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // The project of a hosted application is deleted at the identity provider; the record says when that was confirmed. A provider that does not answer leaves it to the upkeep job, which tries again (plan HOSTING-APP-SIGN-IN-PLAN, C5).
+    private async Task DeleteSignInClientAsync(HostedApplication application, CancellationToken cancellationToken)
+    {
+        if (application.SignInProjectId is null || application.SignInClientDeletedAt is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await signIn.DeleteAsync(application.SignInProjectId, cancellationToken).ConfigureAwait(false))
+            {
+                application.MarkSignInClientDeleted(time.GetUtcNow());
+            }
+        }
+        catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.IO.IOException or System.Text.Json.JsonException && !cancellationToken.IsCancellationRequested)
+        {
+            // Not confirmed: the upkeep job tries again.
         }
     }
 }
