@@ -47,7 +47,7 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
     }
 
     /// <summary>Creates an application with the secrets the system makes for it (A1, A2, C3).</summary>
-    public async Task<HostedApplication> CreateAsync(CreateHostedApplication request, CancellationToken cancellationToken)
+    public async Task<HostedApplication> CreateAsync(CreateHostedApplication request, string? creatorEmail, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         new CreateHostedApplicationValidator().Validate(request).ThrowIfInvalid();
@@ -63,13 +63,18 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
             CreatedAt = now,
             UpdatedAt = now,
         };
-        entity.SetModes(request.TenancyMode ?? TenancyModes.OneOrganisation, request.SignInMode ?? SignInModes.Oidc);
+        entity.SetModes(request.TenancyMode ?? TenancyModes.OneOrganisation, request.SignInMode ?? (_signIn.IsAvailable ? SignInModes.Hosted : SignInModes.Oidc));
         var signInClient = entity.SignInMode == SignInModes.Hosted ? await MakeSignInClientAsync(entity, cancellationToken).ConfigureAwait(false) : null;
 
         // Never from the request: whether an application may reach the internet is set from its plan, by people who may (SetEgressAsync).
         entity.SetEgress(await _settings.EgressDefaultAsync(cancellationToken).ConfigureAwait(false), now);
         _store.Add(entity);
         _generated.Align(entity, [], now);
+        if (signInClient is not null)
+        {
+            AddHostedSettings(entity, signInClient, request.AdministratorEmail, creatorEmail, now);
+        }
+
         _outbox.Publish(CreatedEvent, new ApplicationCreated(entity.Id, entity.Slug), entity.Id.ToString());
         try
         {
@@ -85,6 +90,29 @@ public sealed class HostedApplicationService : IHostedApplicationLookup
         }
 
         return entity;
+    }
+
+    // The settings that the client at the identity provider gives the application (plan HOSTING-APP-SIGN-IN-PLAN, AD2, AD7): the system writes them, nobody sets them by hand. The first administrator is the address given,
+    // or the creator's own when the identity provider says it is verified.
+    private void AddHostedSettings(HostedApplication entity, SignInClient client, string? given, string? creatorEmail, DateTimeOffset now)
+    {
+        var values = new List<(string Name, string Value)>
+        {
+            (ValueNames.Authority, _signIn.Authority),
+            (ValueNames.Audience, client.ProjectId),
+            (ValueNames.WebClientId, client.ClientId),
+            (ValueNames.WebScope, SignInAddresses.Scope(client.ProjectId)),
+        };
+        var administrator = string.IsNullOrWhiteSpace(given) ? creatorEmail : given.Trim();
+        if (entity.TenancyMode == TenancyModes.OneOrganisation && !string.IsNullOrEmpty(administrator))
+        {
+            values.Add((ValueNames.AdministratorEmail, administrator));
+        }
+
+        foreach (var (name, value) in values)
+        {
+            _parts.Add(new ApplicationSetting { Id = _ids.NewId(), ApplicationId = entity.Id, Name = name, Value = value, CreatedAt = now, UpdatedAt = now });
+        }
     }
 
     // Makes the project and the client at the identity provider, before the row is saved: an application that could not get one is not made (plan HOSTING-APP-SIGN-IN-PLAN, AD1).

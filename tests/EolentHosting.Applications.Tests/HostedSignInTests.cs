@@ -17,6 +17,7 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
     public Task InitializeAsync()
     {
         _host = database.Host();
+        _host.SignIn.Available = true;
         _admin = _host.Client(ApplicationsApiHost.AdminA, ApplicationsApiHost.TenantA);
         return Task.CompletedTask;
     }
@@ -27,9 +28,9 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
         await _host.DisposeAsync();
     }
 
-    private async Task<(HttpStatusCode Status, JsonElement Body)> CreateAsync(string slug, string signIn = "Hosted", HttpClient? client = null)
+    private async Task<(HttpStatusCode Status, JsonElement Body)> CreateAsync(string slug, string? signIn = "Hosted", HttpClient? client = null, string? administratorEmail = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/applications", UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { name = slug, slug, signInMode = signIn }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/applications", UriKind.Relative)) { Content = ApplicationsApiHost.Json(new { name = slug, slug, signInMode = signIn, administratorEmail }) };
         using var response = await (client ?? _admin).SendAsync(request);
         return (response.StatusCode, await ApplicationsApiHost.ReadAsync(response));
     }
@@ -94,5 +95,70 @@ public sealed class HostedSignInTests(PostgreSql database) : IAsyncLifetime
             using var response = await _admin.SendAsync(request);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }
+    }
+
+    private async Task<JsonElement> ConfigurationAsync(string id)
+    {
+        using var response = await _admin.GetAsync(new Uri($"/api/v1/applications/{id}/configuration", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ApplicationsApiHost.ReadAsync(response);
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> ValueAsync(HttpMethod method, string id, string path, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, new Uri($"/api/v1/applications/{id}/{path}", UriKind.Relative)) { Content = body is null ? null : ApplicationsApiHost.Json(body) };
+        using var response = await _admin.SendAsync(request);
+        return (response.StatusCode, response.StatusCode == HttpStatusCode.NoContent ? default : await ApplicationsApiHost.ReadAsync(response));
+    }
+
+    [Fact]
+    public async Task C2_an_application_made_without_a_mode_is_hosted_when_the_installation_can_make_clients_and_oidc_when_it_cannot()
+    {
+        var (_, hosted) = await CreateAsync("shop", signIn: null);
+        Assert.Equal("Hosted", hosted.GetProperty("signInMode").GetString());
+        _host.SignIn.Available = false;
+        var (_, plain) = await CreateAsync("plain", signIn: null);
+        Assert.Equal("Oidc", plain.GetProperty("signInMode").GetString());
+    }
+
+    [Fact]
+    public async Task C2_the_identity_settings_come_from_the_client_and_only_the_administrator_is_missing_without_a_verified_address()
+    {
+        var (_, body) = await CreateAsync("shop");
+        var id = body.GetProperty("id").GetString()!;
+        var configuration = await ConfigurationAsync(id);
+        var settings = configuration.GetProperty("settings").EnumerateArray().Select(static e => e.GetString()!).ToList();
+        Assert.Contains("AUTHENTICATION_AUTHORITY", settings);
+        Assert.Contains("AUTHENTICATION_AUDIENCE", settings);
+        Assert.Contains("WEB_CLIENT_ID", settings);
+        Assert.Contains("WEB_SCOPE", settings);
+        Assert.Equal(["ADMINISTRATOR_EMAIL"], configuration.GetProperty("missing").EnumerateArray().Select(static e => e.GetString()!).ToArray());
+
+        var (_, withAdmin) = await CreateAsync("shop2", administratorEmail: "boss@example.test");
+        Assert.Empty((await ConfigurationAsync(withAdmin.GetProperty("id").GetString()!)).GetProperty("missing").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task C2_nobody_sets_changes_or_clears_the_identity_settings_by_hand_in_a_hosted_application()
+    {
+        var (_, body) = await CreateAsync("shop", administratorEmail: "boss@example.test");
+        var id = body.GetProperty("id").GetString()!;
+        foreach (var name in new[] { "AUTHENTICATION_AUTHORITY", "AUTHENTICATION_AUDIENCE", "WEB_CLIENT_ID", "WEB_SCOPE" })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, (await ValueAsync(HttpMethod.Post, id, "secrets", new { name, value = "x" })).Status);
+            Assert.Equal(HttpStatusCode.Conflict, (await ValueAsync(HttpMethod.Post, id, "settings", new { name, value = "x" })).Status);
+        }
+
+        // A setting of the same name that exists (the system wrote it) cannot be changed or removed either.
+        var list = await ValueAsync(HttpMethod.Get, id, "settings");
+        var item = list.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "WEB_CLIENT_ID");
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, new Uri($"/api/v1/applications/{id}/settings/{item.GetProperty("id").GetString()}", UriKind.Relative));
+        delete.Headers.TryAddWithoutValidation("If-Match", $"\"{item.GetProperty("version").GetString()}\"");
+        using var deleted = await _admin.SendAsync(delete);
+        Assert.Equal(HttpStatusCode.Conflict, deleted.StatusCode);
+
+        // The administrator is an ordinary setting.
+        var admin = list.Body.GetProperty("items").EnumerateArray().First(static e => e.GetProperty("name").GetString() == "ADMINISTRATOR_EMAIL");
+        Assert.Equal("boss@example.test", admin.GetProperty("value").GetString());
     }
 }

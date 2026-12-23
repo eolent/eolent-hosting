@@ -109,6 +109,7 @@ public sealed class ApplicationPartsService
     {
         ArgumentNullException.ThrowIfNull(setting);
         HostedApplicationService.ThrowIfRemoved(application);
+        ThrowIfGeneratedByClient(application, setting.Name);
         var now = _time.GetUtcNow();
         setting.Value = CheckValue(request?.Value);
         setting.UpdatedAt = now;
@@ -132,6 +133,7 @@ public sealed class ApplicationPartsService
     public Task RemoveAsync(HostedApplication application, ApplicationSetting setting, CancellationToken cancellationToken)
     {
         HostedApplicationService.ThrowIfRemoved(application);
+        ThrowIfGeneratedByClient(application, setting.Name);
         _parts.Remove(setting);
         return SaveAsync(application, _time.GetUtcNow(), cancellationToken);
     }
@@ -218,7 +220,7 @@ public sealed class ApplicationPartsService
             throw new EolentValidationException([ValidationItem.Invalid("/name")]);
         }
 
-        if (ValueNames.IsReserved(name))
+        if (ValueNames.IsReserved(name) || IsGeneratedByClient(application, name))
         {
             throw ApplicationErrors.Conflict(ApplicationErrors.Reserved, ("name", name));
         }
@@ -251,6 +253,18 @@ public sealed class ApplicationPartsService
         => string.IsNullOrEmpty(value) ? throw new EolentValidationException([ValidationItem.Required("/value")])
             : value.Length > ValueNames.MaxValueLength || value.Contains('\0', StringComparison.Ordinal) ? throw new EolentValidationException([ValidationItem.Invalid("/value")])
             : value;
+
+    // A hosted application's identity settings come from its client at the identity provider (a name that a secret could not take either).
+    private static bool IsGeneratedByClient(HostedApplication application, string name)
+        => application.SignInMode == SignInModes.Hosted && ValueNames.HostedGenerated.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    private static void ThrowIfGeneratedByClient(HostedApplication application, string name)
+    {
+        if (IsGeneratedByClient(application, name))
+        {
+            throw ApplicationErrors.Conflict(ApplicationErrors.Reserved, ("name", name));
+        }
+    }
 
     private static void ThrowIfGenerated(ApplicationSecret secret)
     {

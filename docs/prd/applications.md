@@ -67,6 +67,10 @@
 - **S3.** The mode `Hosted` is chosen when the application is made; it does not change to or from `Hosted` afterwards (`Applications.SignIn.Fixed`).
 - **S4.** The client's redirect address is `https://<host>/callback` and its post-logout address `https://<host>` (no trailing slash), exactly, for every address of the application; its grant types are the authorization code and the refresh token; it is public (no secret) and uses PKCE. Before an address is known a name that cannot resolve stands in (`<short name>.invalid`).
 
+- **S5.** Without a `signInMode` an application is `Hosted` when the installation can make clients, else `Oidc`.
+- **S6.** A hosted application's `AUTHENTICATION_AUTHORITY`, `AUTHENTICATION_AUDIENCE` (the project id), `WEB_CLIENT_ID` and `WEB_SCOPE` are written by the system when it is made; they cannot be added, changed or cleared by hand (409 `Applications.Settings.Reserved`), as a setting or a secret.
+- **S7.** `ADMINISTRATOR_EMAIL` of a hosted single-organisation application is the `administratorEmail` of the request, else the creator's own address when the token carries it verified; when neither is there it is missing and the first deployment is refused until it is set.
+
 ### Uploads
 
 - **U1.** A person with the right uploads one compressed archive for an application. The size limit is a setting (default 200 MB, and 1 GB unpacked).

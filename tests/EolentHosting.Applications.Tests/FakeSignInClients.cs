@@ -23,7 +23,7 @@ public sealed class FakeSignInClients : ISignInClients
     public bool Down { get; set; }
 
     /// <summary>When false the installation has no identity provider set up.</summary>
-    public bool Available { get; set; } = true;
+    public bool Available { get; set; }
 
     /// <inheritdoc />
     public bool IsAvailable => Available;

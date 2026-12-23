@@ -134,10 +134,14 @@ public static class HostedApplicationEndpoints
     private static async Task<IResult> CreateAsync(HttpContext context, HostedApplicationService service, InstallationSettings settings)
     {
         var request = await context.ReadBodyAsync<CreateHostedApplication>().ConfigureAwait(false);
-        var entity = await service.CreateAsync(request, context.RequestAborted).ConfigureAwait(false);
+        var entity = await service.CreateAsync(request, VerifiedEmail(context.User), context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(entity);
         return Results.Created($"/api/v1/applications/{entity.Id}", Show(entity, await settings.RootDomainAsync(context.RequestAborted).ConfigureAwait(false)));
     }
+
+    // The creator's address, only when the identity provider says it is verified (the first administrator of a hosted application is invited with it).
+    private static string? VerifiedEmail(System.Security.Claims.ClaimsPrincipal user)
+        => string.Equals(user.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase) ? user.FindFirst("email")?.Value : null;
 
     private static async Task<IResult> GetAsync(string applicationId, HttpContext context, HostedApplicationService service, InstallationSettings settings)
     {
