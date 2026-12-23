@@ -131,6 +131,14 @@ public sealed class EfHostedApplicationStore(EolentDbContext context) : IHostedA
         => await context.Set<HostedApplication>().AsNoTracking().Where(static e => e.RemovedAt == null && e.WantedState == WantedStates.Running).OrderBy(static e => e.Slug).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<RoutedApplication>> RoutedAsync(CancellationToken cancellationToken)
+    {
+        var rows = await context.RoutedApplicationsAsync(cancellationToken).ConfigureAwait(false);
+        var domains = (rows.Count == 0 ? [] : await context.ActiveDomainsAsync([.. rows.Select(static r => r.Id)], cancellationToken).ConfigureAwait(false)).ToLookup(static d => d.ApplicationId);
+        return [.. rows.Select(r => new RoutedApplication(r.Slug, r.Web, [.. domains[r.Id].Select(static d => new RoutedDomain(d.HostName, d.IsPrimary))]))];
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<HostedApplication>> BySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(slugs);

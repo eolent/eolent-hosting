@@ -136,6 +136,81 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await NothingElseAsync();
     }
 
+    [Fact]
+    public async Task N1_the_table_holds_the_applications_of_every_tenant_not_only_of_the_tenant_of_the_task()
+    {
+        foreach (var tenant in new[] { ApplicationsApiHost.TenantA, ApplicationsApiHost.TenantB })
+        {
+            await _host.InTenantAsync(tenant, async services =>
+            {
+                await services.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync("Applications.RootDomain", Eolent.Kernel.Settings.SettingLevel.Tenant, "apps.example.com", new Eolent.Kernel.Settings.SettingContext(tenant, null));
+                return 0;
+            });
+        }
+
+        using var adminB = _host.Client(ApplicationsApiHost.AdminB, ApplicationsApiHost.TenantB);
+        var one = await ApplicationAsync("alpha-shop");
+        _ = await DeployAsync(one);
+        await RunAsync();
+        var two = await ApplicationAsync("beta-shop", adminB);
+        _ = await DeployAsync(two, client: adminB);
+        await RunAsync();
+
+        // The table is made when the task is claimed, from everything that runs, so a deployment of one tenant does not drop the route of the other.
+        JsonElement? last = null;
+        while (await ClaimAsync() is { } task)
+        {
+            if (task.GetProperty("kind").GetString() == TaskKinds.Routing)
+            {
+                last = task;
+            }
+
+            await DoneAsync(task);
+        }
+
+        Assert.NotNull(last);
+        var hosts = last!.Value.GetProperty("instructions").GetProperty("routes").EnumerateArray().Select(static r => r.GetProperty("host").GetString()).ToList();
+        Assert.Contains("alpha-shop.apps.example.com", hosts);
+        Assert.Contains("beta-shop.apps.example.com", hosts);
+    }
+
+    [Fact]
+    public async Task N1_the_reconciler_asks_for_the_table_once_after_a_start_and_again_only_when_it_changed()
+    {
+        var path = await ApplicationAsync("tickets");
+        _ = await DeployAsync(path);
+        await RunAsync();
+        while (await ClaimAsync() is { } task)
+        {
+            await DoneAsync(task);
+        }
+
+        Task<int> Reconcile() => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+        {
+            await services.GetRequiredService<RoutingReconciler>().RunAsync(default);
+            return 0;
+        });
+
+        // A new process knows nothing of the table: it asks, and does not ask again for the same table.
+        await Reconcile();
+        var first = await ClaimAsync();
+        Assert.Equal(TaskKinds.Routing, first?.GetProperty("kind").GetString());
+        await DoneAsync(first!.Value);
+        await Reconcile();
+        Assert.Null(await ClaimAsync());
+
+        // An address that appears without a deployment (a root domain that was set) is asked for at the next run.
+        await _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
+        {
+            await services.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync("Applications.RootDomain", Eolent.Kernel.Settings.SettingLevel.Tenant, "apps.example.com", new Eolent.Kernel.Settings.SettingContext(ApplicationsApiHost.TenantA, null));
+            return 0;
+        });
+        await Reconcile();
+        var again = await ClaimAsync();
+        Assert.Equal(TaskKinds.Routing, again?.GetProperty("kind").GetString());
+        Assert.Contains("tickets.apps.example.com", again!.Value.GetProperty("instructions").GetProperty("routes").EnumerateArray().Select(static r => r.GetProperty("host").GetString()));
+    }
+
     private Task<int> SetSettingAsync(string name, string value) => _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
     {
         await services.GetRequiredService<Eolent.Kernel.Settings.ISettings>().SetAsync(name, Eolent.Kernel.Settings.SettingLevel.Tenant, value, new Eolent.Kernel.Settings.SettingContext(ApplicationsApiHost.TenantA, null));

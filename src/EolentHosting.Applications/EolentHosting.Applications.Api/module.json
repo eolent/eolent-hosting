@@ -571,6 +571,21 @@
         "backoff": "PT1S"
       },
       "missedRuns": "skip"
+    },
+    {
+      "name": "Applications.Routing.Reconcile",
+      "displayName": "Ask the operator for the table of addresses when it differs from what was asked for last",
+      "schedule": {
+        "cron": "*/5 * * * *",
+        "timeZone": "UTC"
+      },
+      "tenancy": "perTenant",
+      "timeout": "PT1M",
+      "retry": {
+        "maxAttempts": 1,
+        "backoff": "PT1S"
+      },
+      "missedRuns": "skip"
     }
   ],
   "errors": [

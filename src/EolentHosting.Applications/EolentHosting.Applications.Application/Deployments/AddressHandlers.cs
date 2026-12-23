@@ -41,7 +41,7 @@ public sealed class RoutingRequests(IServiceProvider provider, IOperatorTaskStor
 }
 
 /// <summary>The table of addresses (N1, N4, N5), made at the time of the claim from what is running and which domains are active.</summary>
-public sealed class RoutingHandler(IHostedApplicationStore applications, IApplicationPartsStore parts, IDeploymentStore deployments, InstallationSettings settings) : IOperatorTaskHandler
+public sealed class RoutingHandler(IHostedApplicationStore applications, InstallationSettings settings) : IOperatorTaskHandler
 {
     /// <inheritdoc />
     public string Kind => TaskKinds.Routing;
@@ -56,17 +56,28 @@ public sealed class RoutingHandler(IHostedApplicationStore applications, IApplic
         ArgumentNullException.ThrowIfNull(running);
         ArgumentNullException.ThrowIfNull(web);
         ArgumentNullException.ThrowIfNull(domains);
-        var routes = new List<RouteInstruction>();
         var byApplication = domains.Where(static d => d.State == DomainStates.Active).ToLookup(static d => d.ApplicationId);
-        foreach (var application in running.Where(static a => a.CurrentReleaseId is not null))
+        return Table(
+            [.. running.Where(static a => a.CurrentReleaseId is not null).Select(a => new RoutedApplication(a.Slug, web.GetValueOrDefault(a.CurrentReleaseId!.Value), [.. byApplication[a.Id].Select(static d => new RoutedDomain(d.HostName, d.IsPrimary == true))]))],
+            root);
+    }
+
+    /// <summary>The routes of the applications that run, of all tenants.</summary>
+    /// <param name="running">The applications with their active own domains.</param>
+    /// <param name="root">The installation's root domain, or null.</param>
+    public static IReadOnlyList<RouteInstruction> Table(IEnumerable<RoutedApplication> running, string? root)
+    {
+        ArgumentNullException.ThrowIfNull(running);
+        var routes = new List<RouteInstruction>();
+        foreach (var application in running)
         {
-            var upstream = web.GetValueOrDefault(application.CurrentReleaseId!.Value) ? "web" : "host";
-            var own = byApplication[application.Id].ToList();
+            var upstream = application.Web ? "web" : "host";
+            var own = application.Domains;
             var under = string.IsNullOrEmpty(root) ? null : application.Slug + "." + root;
 
             // The primary address is the chosen own domain; without one, the address under the root domain; without a root domain, the first own domain (N5).
-            var primary = own.FirstOrDefault(static d => d.IsPrimary == true)?.HostName ?? under ?? own.OrderBy(static d => d.HostName, StringComparer.Ordinal).FirstOrDefault()?.HostName;
-            foreach (var host in (under is null ? [] : new[] { under }).Concat(own.Select(static d => d.HostName)))
+            var primary = own.FirstOrDefault(static d => d.IsPrimary)?.Host ?? under ?? own.OrderBy(static d => d.Host, StringComparer.Ordinal).FirstOrDefault()?.Host;
+            foreach (var host in (under is null ? [] : new[] { under }).Concat(own.Select(static d => d.Host)))
             {
                 routes.Add(new RouteInstruction(host, application.Slug, upstream, host == primary ? null : primary));
             }
@@ -79,10 +90,9 @@ public sealed class RoutingHandler(IHostedApplicationStore applications, IApplic
     public async Task<object> StartAsync(OperatorTaskInfo task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
-        var running = await applications.RunningAsync(cancellationToken).ConfigureAwait(false);
-        var web = await deployments.HasWebAsync([.. running.Where(static a => a.CurrentReleaseId is not null).Select(static a => a.CurrentReleaseId!.Value)], cancellationToken).ConfigureAwait(false);
-        var domains = await parts.DomainsOfAsync([.. running.Select(static a => a.Id)], cancellationToken).ConfigureAwait(false);
-        return new RoutingInstructions(Table(running, web, domains, await settings.RootDomainAsync(cancellationToken).ConfigureAwait(false)));
+        // The task runs in the tenant of the application that asked, but the proxy is one: the table holds every tenant's applications, or a deployment of one would drop the routes of the others.
+        var running = await applications.RoutedAsync(cancellationToken).ConfigureAwait(false);
+        return new RoutingInstructions(Table(running, await settings.RootDomainAsync(cancellationToken).ConfigureAwait(false)));
     }
 
     /// <inheritdoc />
