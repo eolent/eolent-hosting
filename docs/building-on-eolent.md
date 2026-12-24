@@ -278,3 +278,7 @@ A routing task runs in the tenant of the application that asked, but the proxy i
 `RemovalHandler` deletes the project of a removed hosted application and records `SignInClientDeletedAt` when it is confirmed; `SignInUpkeep` retries the removals that are not confirmed (`IHostedApplicationStore.RemovedWithClientsAsync`, tracked) and, when `GetAsync` finds no client, makes it again (`RecreateAsync`: new ids, the identity settings follow, `MarkSettingsChanged`). `SignInReconciler` and its job `Applications.SignIn.Reconcile` look at the whole organisation: the records of all tenants come from the raw-SQL question `SignInRecordsAsync` in `AcrossTenants` (no `IgnoreQueryFilters`); it reports through error logs that start with `ALERT` and the counter `eolent_signin_reconcile_findings`, and never deletes. Rows of removed applications stay (they are the record), so nothing purges them before the deletion is confirmed.
 
 The reconcile job is declared per tenant like the others of the module, so each tenant's run reports the same findings: read the counter as a rate (any rate above zero alerts), not as a count of problems.
+
+## Hosted sign-in, the operator
+
+The operator accepted only the sign-in modes `Oidc` and `Own`, so the first deploy of an application of mode `Hosted` was refused at `/signInMode`. `Hosted` renders exactly as `Oidc` (the settings are the same four, written by the Console from the client it made); `ComposeRenderer` now accepts it, and a renderer test shows that the file and the environment equal those of `Oidc`.

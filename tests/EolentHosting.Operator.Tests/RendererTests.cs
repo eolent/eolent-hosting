@@ -55,6 +55,16 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void S12_an_application_with_a_sign_in_client_made_by_the_console_is_rendered_like_one_with_an_identity_provider()
+    {
+        var hosted = ComposeRenderer.Render(Oidc() with { SignInMode = "Hosted" }, Server);
+        var oidc = ComposeRenderer.Render(Oidc(), Server);
+        Assert.Equal(oidc.ComposeFile, hosted.ComposeFile);
+        Assert.Equal(oidc.Environment, hosted.Environment);
+        Refused("/signInMode", Oidc() with { SignInMode = "Other" });
+    }
+
+    [Fact]
     public void Egress_the_file_and_the_environment_of_a_closed_application_are_as_reviewed()
     {
         var closed = Oidc() with { Egress = "closed" };
