@@ -47,7 +47,7 @@ public static class ComposeRenderer
         Check(Names.IsDigest(instructions.HostImageDigest), "/hostImageDigest");
         Check(instructions.WebImageDigest is null || Names.IsDigest(instructions.WebImageDigest), "/webImageDigest");
         Check(instructions.TenancyMode is "Single" or "Multi", "/tenancyMode");
-        Check(instructions.SignInMode is "Oidc" or "Own", "/signInMode");
+        Check(instructions.SignInMode is "Oidc" or "Hosted" or "Own", "/signInMode");
         Check(instructions.MemoryMegabytes is >= MinMemory and <= MaxMemory, "/memoryMegabytes");
         Check(instructions.Settings is not null, "/settings");
         Check(instructions.Secrets is not null, "/secrets");
