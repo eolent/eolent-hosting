@@ -847,6 +847,7 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await DoneAsync(await NextAsync(TaskKinds.Remove));
         Assert.Single(_host.SignIn.Projects);
         Assert.Equal("orders", Text(await GetAsync(second), "slug"));
+        Assert.Equal("None", Text(await GetAsync(first), "observedState"));
 
         // The provider does not answer: the application is removed all the same, its project stays, and the upkeep deletes it later.
         _host.SignIn.Down = true;
