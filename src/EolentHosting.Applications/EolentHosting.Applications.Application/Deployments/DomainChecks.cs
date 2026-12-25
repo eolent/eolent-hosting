@@ -37,21 +37,42 @@ public sealed class CheckDomainsJob(DomainChecks checks) : IJob
     public Task RunAsync(JobContext context, CancellationToken cancellationToken) => checks.RunAsync(cancellationToken);
 }
 
-/// <summary>What the table of addresses was when a routing task was asked for last, in this process. It starts empty, so the first run after a start asks, and a changed root domain or address is asked for within five minutes.</summary>
-public sealed class RoutingMemory
+/// <summary>What the table of addresses was when a routing task was asked for last, in this process, and when. It starts empty, so the first run after a start asks, and a changed root domain or address is asked for within five minutes. The same table is asked for again after <see cref="Refresh"/>, because the proxy can lose the routes the operator loaded (a setup script that loads its own configuration replaces them) without the table changing, and a routing task for an unchanged table changes nothing.</summary>
+public sealed class RoutingMemory(TimeProvider time)
 {
-    private string? _last;
+    /// <summary>How long the same table is trusted to be in the proxy.</summary>
+    public static readonly TimeSpan Refresh = TimeSpan.FromMinutes(15);
 
-    /// <summary>Whether this is not the table that was asked for last; remembers it when it is not.</summary>
+    private readonly object _gate = new();
+    private string? _last;
+    private DateTimeOffset _at;
+
+    /// <summary>Whether this is not the table that was asked for last, or it was asked for more than <see cref="Refresh"/> ago; remembers it when it is.</summary>
     /// <param name="fingerprint">The table as text.</param>
     public bool Changed(string fingerprint)
     {
-        var previous = Interlocked.Exchange(ref _last, fingerprint);
-        return previous != fingerprint;
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            if (_last == fingerprint && now - _at < Refresh)
+            {
+                return false;
+            }
+
+            _last = fingerprint;
+            _at = now;
+            return true;
+        }
     }
 
     /// <summary>Forgets the table, so that the next run asks again (the task could not be requested).</summary>
-    public void Forget() => Interlocked.Exchange(ref _last, null);
+    public void Forget()
+    {
+        lock (_gate)
+        {
+            _last = null;
+        }
+    }
 }
 
 /// <summary>Asks for a routing task when the table of addresses is not the one asked for last. The table is the whole installation's, so a start of the Console, a root domain that was set and an address that changed without a deployment all reach the proxy without waiting for a deployment.</summary>

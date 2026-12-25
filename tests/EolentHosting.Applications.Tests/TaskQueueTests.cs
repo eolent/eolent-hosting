@@ -200,6 +200,13 @@ public sealed class TaskQueueTests(PostgreSql database) : IAsyncLifetime
         await Reconcile();
         Assert.Null(await ClaimAsync());
 
+        // The proxy can lose the routes without the table changing: the same table is asked for again after a quarter of an hour.
+        _host.Clock.Advance(RoutingMemory.Refresh + TimeSpan.FromMinutes(1));
+        await Reconcile();
+        var refreshed = await ClaimAsync();
+        Assert.Equal(TaskKinds.Routing, refreshed?.GetProperty("kind").GetString());
+        await DoneAsync(refreshed!.Value);
+
         // An address that appears without a deployment (a root domain that was set) is asked for at the next run.
         await _host.InTenantAsync(ApplicationsApiHost.TenantA, async services =>
         {

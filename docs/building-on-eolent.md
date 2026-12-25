@@ -282,3 +282,7 @@ The reconcile job is declared per tenant like the others of the module, so each 
 ## Hosted sign-in, the operator
 
 The operator accepted only the sign-in modes `Oidc` and `Own`, so the first deploy of an application of mode `Hosted` was refused at `/signInMode`. `Hosted` renders exactly as `Oidc` (the settings are the same four, written by the Console from the client it made); `ComposeRenderer` now accepts it, and a renderer test shows that the file and the environment equal those of `Oidc`.
+
+## Routing, the proxy loses routes
+
+A setup script that loads its own Caddyfile into the proxy replaces the routes the operator loaded, and the reconciler did not notice, because it asked only when the table changed (or once after a Console start). `RoutingMemory` now also forgets the table after fifteen minutes (`RoutingMemory.Refresh`), so the reconciler asks for the same routing task again at most that late; the operator loads the whole configuration and the proxy treats an unchanged one as nothing to do. Checked by `N1_the_reconciler_asks_for_the_table_once_after_a_start_and_again_only_when_it_changed`.
