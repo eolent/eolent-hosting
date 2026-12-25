@@ -286,3 +286,7 @@ The operator accepted only the sign-in modes `Oidc` and `Own`, so the first depl
 ## Routing, the proxy loses routes
 
 A setup script that loads its own Caddyfile into the proxy replaces the routes the operator loaded, and the reconciler did not notice, because it asked only when the table changed (or once after a Console start). `RoutingMemory` now also forgets the table after fifteen minutes (`RoutingMemory.Refresh`), so the reconciler asks for the same routing task again at most that late; the operator loads the whole configuration and the proxy treats an unchanged one as nothing to do. Checked by `N1_the_reconciler_asks_for_the_table_once_after_a_start_and_again_only_when_it_changed`.
+
+## The API description answered 500
+
+`GET /openapi/v1.json` answered 500 on the multi-tenant Console: the conformance check of the description refuses an endpoint under `/api/v1/` that is not declared with `EolentOperation`, and `/api/v1/cli/configuration` was only excluded from the description. It is now declared (`applicationsCliConfigurationGet`, tenancy none, still anonymous) and listed in `module.json`, so the description and the manifest carry it; `ManifestOperationsTests` keeps the manifest in step. The path stays: the command line reads it.
