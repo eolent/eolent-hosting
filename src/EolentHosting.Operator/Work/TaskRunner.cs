@@ -54,7 +54,8 @@ public sealed record EgressSettings(IEgressProxy Proxy);
 /// <param name="Console">Where the Console is served, or null.</param>
 /// <param name="SocketPath">The admin socket's path, which the file names again so that the proxy keeps it.</param>
 /// <param name="AcmeEmail">The address for the certificate authority, or null.</param>
-public sealed record AddressSettings(IProxy Proxy, IDomainChecker Domains, ConsoleRoute? Console, string SocketPath, string? AcmeEmail);
+/// <param name="Wildcard">The wildcard certificate of the applications' addresses, or null for one certificate per address.</param>
+public sealed record AddressSettings(IProxy Proxy, IDomainChecker Domains, ConsoleRoute? Console, string SocketPath, string? AcmeEmail, WildcardSettings? Wildcard = null);
 
 /// <summary>
 /// Does one task (PRD, T9, T13, T14): checks and unpacks the source, renders the deployment, asks the engine, and turns everything that goes wrong into a failure with a code and a log without secrets. It throws nothing
@@ -108,7 +109,7 @@ public sealed class TaskRunner(ConsoleClient console, IEngine engine, ServerProf
                     string file;
                     try
                     {
-                        file = CaddyfileWriter.Write(routing.Routes, addresses.Console, addresses.SocketPath, addresses.AcmeEmail);
+                        file = CaddyfileWriter.Write(routing.Routes, addresses.Console, addresses.SocketPath, addresses.AcmeEmail, addresses.Wildcard);
                     }
                     catch (ArgumentException refusal)
                     {

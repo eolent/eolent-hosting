@@ -105,7 +105,7 @@ public static class Program
             var consoleRoute = Environment.GetEnvironmentVariable("OPERATOR_CONSOLE_HOST") is { Length: > 0 } consoleHost && Environment.GetEnvironmentVariable("OPERATOR_CONSOLE_UPSTREAM") is { Length: > 0 } consoleUpstream
                 ? new ConsoleRoute(consoleHost, consoleUpstream)
                 : null;
-            addresses = new AddressSettings(proxyAdmin, new DnsDomainChecker(own), consoleRoute, socket, Environment.GetEnvironmentVariable("OPERATOR_ACME_EMAIL") is { Length: > 0 } email ? email : null);
+            addresses = new AddressSettings(proxyAdmin, new DnsDomainChecker(own), consoleRoute, socket, Environment.GetEnvironmentVariable("OPERATOR_ACME_EMAIL") is { Length: > 0 } email ? email : null, WildcardFromEnvironment());
         }
 
         // The egress block: where the egress proxy reads its list of hosts. Without it an egress task fails with Operator.Egress.NotConfigured, and a closed application is refused by the renderer (OPERATOR_CLOSED_NETWORK, OPERATOR_EGRESS_PROXY).
@@ -121,6 +121,34 @@ public static class Program
         using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, _ => stop.Cancel());
         await loop.RunAsync(stop.Token).ConfigureAwait(false);
         return 0;
+    }
+
+    // The wildcard certificate of the applications' addresses: all three of the root and the challenge name, or none (one certificate per address). The writer checks the values again; a half-set pair is a mistake worth stopping for, because the addresses would be served by the wrong kind of certificate.
+    private static WildcardSettings? WildcardFromEnvironment()
+    {
+        var root = Environment.GetEnvironmentVariable("OPERATOR_PROXY_WILDCARD_ROOT");
+        var challenge = Environment.GetEnvironmentVariable("OPERATOR_PROXY_CHALLENGE_DOMAIN");
+        if (string.IsNullOrEmpty(root) && string.IsNullOrEmpty(challenge))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(challenge))
+        {
+            throw new InvalidOperationException("OPERATOR_PROXY_WILDCARD_ROOT and OPERATOR_PROXY_CHALLENGE_DOMAIN go together: set both or neither.");
+        }
+
+        var settings = new WildcardSettings(root, challenge, Environment.GetEnvironmentVariable("OPERATOR_PROXY_ACME_CA") is { Length: > 0 } authority ? authority : null);
+        try
+        {
+            CaddyfileWriter.CheckWildcard(settings);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("The wildcard settings (OPERATOR_PROXY_WILDCARD_ROOT, OPERATOR_PROXY_CHALLENGE_DOMAIN, OPERATOR_PROXY_ACME_CA) are not accepted: " + exception.Message, exception);
+        }
+
+        return settings;
     }
 
     // The build listener of the egress proxy (E5): builds go through it, on a list of hosts of their own. Without it a build gets only OPERATOR_BUILD_ARGUMENTS (a server whose builder has no closed network).
