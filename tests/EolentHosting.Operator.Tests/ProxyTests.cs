@@ -28,6 +28,96 @@ public sealed class ProxyTests
 
     private static RouteInstruction Route(string host, string application = "shop", string upstream = "web", string? redirect = null) => new(host, application, upstream, redirect);
 
+    private static readonly WildcardSettings Wildcard = new("apps.example.org", "_acme-challenge.apps-x.acme.example.cz", null);
+
+    [Fact]
+    public void W2_with_a_wildcard_the_hosts_one_label_below_the_root_share_one_site_block_and_the_others_keep_their_own()
+    {
+        var file = CaddyfileWriter.Write(
+            [Route("shop.example.com", redirect: "shop.apps.example.org"), Route("shop.apps.example.org"), Route("blog.apps.example.org", "blog", "host"), Route("deep.shop.apps.example.org", "deep"), Route("old.apps.example.org", redirect: "shop.apps.example.org")],
+            Console, Socket, "ops@example.org", Wildcard);
+        Assert.Equal(
+            """
+            {
+            	admin unix//run/eolent-proxy/admin.sock|0666
+            	email ops@example.org
+            }
+
+            console.dev.example.org {
+            	encode zstd gzip
+            	reverse_proxy eolenthosting-caddy-1:80
+            }
+
+            deep.shop.apps.example.org {
+            	encode zstd gzip
+            	reverse_proxy deep-web:8080
+            }
+
+            shop.example.com {
+            	redir https://shop.apps.example.org{uri} permanent
+            }
+
+            *.apps.example.org {
+            	tls {
+            		issuer acme {
+            			dns cloudflare {env.CF_API_TOKEN}
+            			dns_challenge_override_domain _acme-challenge.apps-x.acme.example.cz
+            			resolvers 1.1.1.1 1.0.0.1
+            		}
+            	}
+            	encode zstd gzip
+            	@a0 host blog.apps.example.org
+            	handle @a0 {
+            		reverse_proxy blog-host:8080
+            	}
+            	@a1 host old.apps.example.org
+            	handle @a1 {
+            		redir https://shop.apps.example.org{uri} permanent
+            	}
+            	@a2 host shop.apps.example.org
+            	handle @a2 {
+            		reverse_proxy shop-web:8080
+            	}
+            	handle {
+            		respond 404
+            	}
+            }
+
+            import /etc/caddy/static/*.caddy
+
+            """.ReplaceLineEndings("\n"),
+            file);
+
+        // The token is a placeholder: its value is in no file the operator writes.
+        Assert.DoesNotContain("cfut_", file, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void W2_a_wildcard_with_no_application_still_asks_for_its_certificate_and_the_staging_authority_is_named_in_the_issuer()
+    {
+        var file = CaddyfileWriter.Write([], Console, Socket, null, Wildcard with { AuthorityDirectory = "https://acme-staging-v02.api.letsencrypt.org/directory" });
+        Assert.Contains("*.apps.example.org {", file, StringComparison.Ordinal);
+        Assert.Contains("\t\t\tdir https://acme-staging-v02.api.letsencrypt.org/directory\n\t\t\tdns cloudflare", file, StringComparison.Ordinal);
+        Assert.Contains("\thandle {\n\t\trespond 404", file, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void W2_without_a_wildcard_the_output_has_no_wildcard_block()
+    {
+        var table = new[] { Route("shop.apps.example.org"), Route("blog.apps.example.org", "blog", "host") };
+        Assert.Equal(CaddyfileWriter.Write(table, Console, Socket, null), CaddyfileWriter.Write(table, Console, Socket, null, null));
+        Assert.DoesNotContain("\n*.", CaddyfileWriter.Write(table, Console, Socket, null), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("apps.example.org\n}", "_acme-challenge.x.example.cz", null)]
+    [InlineData("apps.example.org", "x} y", null)]
+    [InlineData("apps.example.org", "_acme-challenge.x.example.cz\nrespond 200", null)]
+    [InlineData("apps.example.org", "_acme-challenge.x.example.cz", "https://evil.example.com/directory")]
+    [InlineData("*.apps.example.org", "_acme-challenge.x.example.cz", null)]
+    public void W2_a_name_the_writer_may_not_write_is_refused_in_the_wildcard_settings(string root, string challenge, string? authority)
+        => Assert.Throws<ArgumentException>(() => CaddyfileWriter.Write([], Console, Socket, null, new WildcardSettings(root, challenge, authority)));
+
     [Fact]
     public void N4_N5_the_table_is_written_as_a_file_with_the_console_first_the_primary_address_served_and_the_others_redirecting()
     {

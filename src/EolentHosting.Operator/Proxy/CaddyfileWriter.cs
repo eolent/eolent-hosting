@@ -14,6 +14,12 @@ namespace EolentHosting.Operator.Proxy;
 /// <param name="Upstream">Where the proxy reaches it, <c>name:port</c>.</param>
 public sealed record ConsoleRoute(string Host, string Upstream);
 
+/// <summary>The wildcard certificate of the applications' addresses (DNS-01 by delegation): the hosts exactly one label below <paramref name="Root"/> are served by one site block with one certificate for <c>*.Root</c>.</summary>
+/// <param name="Root">The domain below which the applications have their addresses.</param>
+/// <param name="ChallengeDomain">The full name the proxy writes the challenge record at (the target of the delegating CNAME), for example <c>_acme-challenge.</c> and a name in a zone the proxy's DNS module can edit.</param>
+/// <param name="AuthorityDirectory">The certificate authority's directory address when it is not the production one (the test environment), or null.</param>
+public sealed record WildcardSettings(string Root, string ChallengeDomain, string? AuthorityDirectory);
+
 /// <summary>The table of addresses made into the proxy's configuration. Every name that gets into the text is checked first, so no instruction can write a directive of its own (the same rule as the renderer's, F2).</summary>
 public static partial class CaddyfileWriter
 {
@@ -25,8 +31,9 @@ public static partial class CaddyfileWriter
     /// <param name="console">The Console's route, which is always in the file: the admin API replaces the whole configuration, so a file without it would take the Console off the proxy.</param>
     /// <param name="socketPath">Where the proxy's admin API listens: it is a file, so that only who may open the file can change the proxy.</param>
     /// <param name="acmeEmail">The address for the certificate authority's notices, or null.</param>
+    /// <param name="wildcard">The wildcard certificate of the applications' addresses, or null for one certificate per address (the output is then exactly what it was before the wildcard existed).</param>
     /// <exception cref="ArgumentException">A name is not one the writer may write.</exception>
-    public static string Write(IReadOnlyList<RouteInstruction> routes, ConsoleRoute console, string socketPath, string? acmeEmail)
+    public static string Write(IReadOnlyList<RouteInstruction> routes, ConsoleRoute console, string socketPath, string? acmeEmail, WildcardSettings? wildcard = null)
     {
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(console);
@@ -39,6 +46,13 @@ public static partial class CaddyfileWriter
         if (acmeEmail is not null && !EmailPattern().IsMatch(acmeEmail))
         {
             throw new ArgumentException("The address for the certificate authority is not an e-mail address.", nameof(acmeEmail));
+        }
+
+        if (wildcard is not null)
+        {
+            Check(HostPattern().IsMatch(wildcard.Root), "the wildcard's root domain");
+            Check(ChallengePattern().IsMatch(wildcard.ChallengeDomain), "the wildcard's challenge name");
+            Check(wildcard.AuthorityDirectory is null || wildcard.AuthorityDirectory is AuthorityProduction or AuthorityStaging, "the wildcard's certificate authority");
         }
 
         var text = new StringBuilder();
@@ -56,6 +70,7 @@ public static partial class CaddyfileWriter
         text.Append('\n').Append(console.Host).Append(" {\n\tencode zstd gzip\n\treverse_proxy ").Append(console.Upstream).Append("\n}\n");
         var served = routes.Where(static r => r.RedirectTo is null).Select(static r => r.Host).ToHashSet(StringComparer.Ordinal);
 
+        var wildcardRoutes = new List<RouteInstruction>();
         foreach (var route in routes.OrderBy(static r => r.Host, StringComparer.Ordinal))
         {
             Check(HostPattern().IsMatch(route.Host), "a host name");
@@ -64,6 +79,12 @@ public static partial class CaddyfileWriter
             Check(route.RedirectTo is null || HostPattern().IsMatch(route.RedirectTo), "the host that is redirected to");
             Check(hosts.Add(route.Host), "a host name that is served twice");
             Check(route.RedirectTo is null || served.Contains(route.RedirectTo), "a redirect to a host that is not served by an application (a chain, or none)");
+            if (wildcard is not null && IsOneLabelBelow(route.Host, wildcard.Root))
+            {
+                wildcardRoutes.Add(route);
+                continue;
+            }
+
             text.Append('\n').Append(route.Host).Append(" {\n");
             if (route.RedirectTo is { } primary)
             {
@@ -78,9 +99,50 @@ public static partial class CaddyfileWriter
             text.Append("}\n");
         }
 
+        if (wildcard is not null)
+        {
+            WriteWildcard(text, wildcard, wildcardRoutes);
+        }
+
         // Fixed sites of the installation (a file each, put there by its setup, for example an identity provider's address) survive the operator's rewrite of the whole configuration. Checked with Caddy 2.10: a glob that matches nothing, or a missing folder, is only a warning and the configuration is valid. A fixed site must not use a host name that the Console or an application serves: Caddy would refuse the file for two site blocks of one address.
         text.Append("\nimport /etc/caddy/static/*.caddy\n");
         return text.ToString();
+    }
+
+    private const string AuthorityProduction = "https://acme-v02.api.letsencrypt.org/directory";
+    private const string AuthorityStaging = "https://acme-staging-v02.api.letsencrypt.org/directory";
+
+    // A host that one certificate for "*.root" covers: exactly one label below the root (a wildcard does not reach deeper).
+    private static bool IsOneLabelBelow(string host, string root) => host.Length > root.Length + 1 && host.EndsWith("." + root, StringComparison.Ordinal) && !host.AsSpan(0, host.Length - root.Length - 1).Contains('.');
+
+    // One site block for every address below the root, with the certificate of the wildcard: the token is a placeholder that the proxy resolves from its own environment, so it is in no file the operator writes. A name that no application has answers 404 and costs no certificate.
+    private static void WriteWildcard(StringBuilder text, WildcardSettings wildcard, List<RouteInstruction> routes)
+    {
+        text.Append("\n*.").Append(wildcard.Root).Append(" {\n\ttls {\n\t\tissuer acme {\n");
+        if (wildcard.AuthorityDirectory is { } directory)
+        {
+            text.Append("\t\t\tdir ").Append(directory).Append('\n');
+        }
+
+        text.Append("\t\t\tdns cloudflare {env.CF_API_TOKEN}\n\t\t\tdns_challenge_override_domain ").Append(wildcard.ChallengeDomain).Append("\n\t\t\tresolvers 1.1.1.1 1.0.0.1\n\t\t}\n\t}\n\tencode zstd gzip\n");
+        for (var i = 0; i < routes.Count; i++)
+        {
+            var route = routes[i];
+            text.Append("\t@a").Append(i.ToString(CultureInfo.InvariantCulture)).Append(" host ").Append(route.Host).Append('\n');
+            text.Append("\thandle @a").Append(i.ToString(CultureInfo.InvariantCulture)).Append(" {\n");
+            if (route.RedirectTo is { } primary)
+            {
+                text.Append("\t\tredir https://").Append(primary).Append("{uri} permanent\n");
+            }
+            else
+            {
+                text.Append("\t\treverse_proxy ").Append(route.Application).Append('-').Append(route.Upstream).Append(':').Append(ApplicationPort.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+
+            text.Append("\t}\n");
+        }
+
+        text.Append("\thandle {\n\t\trespond 404\n\t}\n}\n");
     }
 
     private static void Check(bool condition, string what)
@@ -93,6 +155,10 @@ public static partial class CaddyfileWriter
 
     [GeneratedRegex(@"^(?=.{1,253}\z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex HostPattern();
+
+    // The challenge name: a host name that may start with the "_acme-challenge" label.
+    [GeneratedRegex(@"^(_acme-challenge\.)?(?=.{1,240}\z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ChallengePattern();
 
     [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?:[0-9]{1,5}\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex UpstreamPattern();
