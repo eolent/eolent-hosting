@@ -176,6 +176,10 @@ public sealed class HostedApplication : ITenantScoped, IVersioned
     public void MarkRemoved(DateTimeOffset now)
     {
         RemovedAt = now;
+
+        // The operator reports only what is on the server, and nothing of a removed application is: without this the record kept the last state it had (Running) for good.
+        ObservedState = ObservedStates.None;
+        ObservedAt = now;
         UpdatedAt = now;
     }
 

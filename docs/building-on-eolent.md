@@ -290,3 +290,7 @@ A setup script that loads its own Caddyfile into the proxy replaces the routes t
 ## The API description answered 500
 
 `GET /openapi/v1.json` answered 500 on the multi-tenant Console: the conformance check of the description refuses an endpoint under `/api/v1/` that is not declared with `EolentOperation`, and `/api/v1/cli/configuration` was only excluded from the description. It is now declared (`applicationsCliConfigurationGet`, tenancy none, still anonymous) and listed in `module.json`, so the description and the manifest carry it; `ManifestOperationsTests` keeps the manifest in step. The path stays: the command line reads it.
+
+## A removed application kept its last observed state
+
+`HostedApplication.MarkRemoved` now also sets the observed state to `None` (nothing of it is on the server) and its time: the operator reports only what it finds, so a removed application stayed `Running` in the list for good. Checked in the removal test of the sign-in project (`observedState` is `None` after the removal task).
