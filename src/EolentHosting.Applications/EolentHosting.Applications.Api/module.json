@@ -254,6 +254,15 @@
       "entity": "ApplicationDomain"
     },
     {
+      "operationId": "applicationsEgressModeSet",
+      "method": "PUT",
+      "path": "/api/v1/applications/{applicationId}/egress",
+      "description": "Set whether an application may reach the internet (open or closed). It is the plan that decides, so this is not part of changing an application; it takes effect with the next deployment.",
+      "permission": "Applications.Egress.Manage",
+      "tenancy": "tenantScoped",
+      "entity": "HostedApplication"
+    },
+    {
       "operationId": "applicationsReleasesList",
       "method": "GET",
       "path": "/api/v1/applications/{applicationId}/releases",
@@ -371,6 +380,13 @@
       "entity": "SourceUpload"
     },
     {
+      "operationId": "applicationsCliConfigurationGet",
+      "method": "GET",
+      "path": "/api/v1/cli/configuration",
+      "description": "What a command line needs to sign a person in: the issuer, the audience, the public client and the scopes. No token is needed; not found until the installation's operator has set the client id.",
+      "tenancy": "none"
+    },
+    {
       "operationId": "applicationsEgressGet",
       "method": "GET",
       "path": "/api/v1/egress",
@@ -384,15 +400,6 @@
       "method": "PUT",
       "path": "/api/v1/egress/allowed-hosts",
       "description": "Replace the installation's list of hosts that closed applications may reach. Every name is checked first: an address, a wildcard, a port or a path is refused with 400 and the position of the name, and nothing is stored.",
-      "permission": "Applications.Egress.Manage",
-      "tenancy": "tenantScoped",
-      "entity": "HostedApplication"
-    },
-    {
-      "operationId": "applicationsEgressModeSet",
-      "method": "PUT",
-      "path": "/api/v1/applications/{applicationId}/egress",
-      "description": "Set whether an application may reach the internet (open or closed). It is the plan that decides, so this is not part of changing an application; it takes effect with the next deployment.",
       "permission": "Applications.Egress.Manage",
       "tenancy": "tenantScoped",
       "entity": "HostedApplication"

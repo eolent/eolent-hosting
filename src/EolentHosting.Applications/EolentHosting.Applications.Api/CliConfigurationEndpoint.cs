@@ -53,8 +53,9 @@ public static class CliConfigurationEndpoint
             })
             .AllowAnonymous()
             // No tenant: the command line asks before it has a token, and a multi-tenant Console would answer 400 (a tenant is required) to every request that names none.
-            .WithMetadata(new EolentTenancyAttribute(Tenancy.None))
-            .ExcludeFromDescription();
+            // Declared like every operation under /api/v1/: the conformance check of the API description refuses an undeclared one, and the description answered 500 because of this endpoint.
+            .EolentOperation(ApplicationsEndpoints.Module, "applicationsCliConfigurationGet", Tenancy.None, null, "What a command line needs to sign a person in: the issuer, the audience, the public client and the scopes. No token is needed; not found until the installation's operator has set the client id.")
+            .Produces<CliConfigurationResponse>(StatusCodes.Status200OK);
         return endpoints;
     }
 }
