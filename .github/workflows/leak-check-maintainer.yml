@@ -52,8 +52,8 @@ jobs:
           {
             printf '%s\n%s\n' "$title" "$body"
             git log --format=%B "$base..$head"
-            git log -p --unified=0 --no-merges --format= "$base..$head" | grep -E '^\+' || true
-            git diff --unified=0 "$base...$head" | grep -E '^\+' || true
+            git log -p --unified=0 --no-merges --format= "$base..$head" | grep -E '^\+' | grep -v -E '^\+[[:space:]]*"(integrity|contentHash)":' || true
+            git diff --unified=0 "$base...$head" | grep -E '^\+' | grep -v -E '^\+[[:space:]]*"(integrity|contentHash)":' || true
             git diff --name-only "$base...$head"
           } > "$RUNNER_TEMP/scanned"
           status=0

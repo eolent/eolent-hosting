@@ -62,10 +62,12 @@ jobs:
           {
             printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY"
             git log --format=%B "$BASE_SHA..$HEAD_SHA"
-            git log -p --unified=0 --no-merges --format= "$BASE_SHA..$HEAD_SHA" | grep -E '^\+' || true
-            git diff --unified=0 "$BASE_SHA...$HEAD_SHA" | grep -E '^\+' || true
+            git log -p --unified=0 --no-merges --format= "$BASE_SHA..$HEAD_SHA" | grep -E '^\+' | grep -v -E '^\+[[:space:]]*"(integrity|contentHash)":' || true
+            git diff --unified=0 "$BASE_SHA...$HEAD_SHA" | grep -E '^\+' | grep -v -E '^\+[[:space:]]*"(integrity|contentHash)":' || true
             git diff --name-only "$BASE_SHA...$HEAD_SHA"
           } > "$RUNNER_TEMP/scanned"
+          # Lines that only hold a package hash ("integrity", "contentHash" of a lock file) are not scanned: a base64 hash contains short letter runs that
+          # match a short pattern by chance (case-insensitively), and it says nothing about us. Every other line of a lock file, such as a registry address, is scanned.
           # The added lines of every commit are scanned, not only the net diff, so a name added and removed again inside one pull request is still found.
           # Only the number of matching lines is printed, never the match: the log of a public repository is public.
           status=0
