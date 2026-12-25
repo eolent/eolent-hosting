@@ -138,7 +138,17 @@ public static class Program
             throw new InvalidOperationException("OPERATOR_PROXY_WILDCARD_ROOT and OPERATOR_PROXY_CHALLENGE_DOMAIN go together: set both or neither.");
         }
 
-        return new WildcardSettings(root, challenge, Environment.GetEnvironmentVariable("OPERATOR_PROXY_ACME_CA") is { Length: > 0 } authority ? authority : null);
+        var settings = new WildcardSettings(root, challenge, Environment.GetEnvironmentVariable("OPERATOR_PROXY_ACME_CA") is { Length: > 0 } authority ? authority : null);
+        try
+        {
+            CaddyfileWriter.CheckWildcard(settings);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("The wildcard settings (OPERATOR_PROXY_WILDCARD_ROOT, OPERATOR_PROXY_CHALLENGE_DOMAIN, OPERATOR_PROXY_ACME_CA) are not accepted: " + exception.Message, exception);
+        }
+
+        return settings;
     }
 
     // The build listener of the egress proxy (E5): builds go through it, on a list of hosts of their own. Without it a build gets only OPERATOR_BUILD_ARGUMENTS (a server whose builder has no closed network).

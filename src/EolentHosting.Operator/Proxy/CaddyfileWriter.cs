@@ -50,9 +50,7 @@ public static partial class CaddyfileWriter
 
         if (wildcard is not null)
         {
-            Check(HostPattern().IsMatch(wildcard.Root), "the wildcard's root domain");
-            Check(ChallengePattern().IsMatch(wildcard.ChallengeDomain), "the wildcard's challenge name");
-            Check(wildcard.AuthorityDirectory is null || wildcard.AuthorityDirectory is AuthorityProduction or AuthorityStaging, "the wildcard's certificate authority");
+            CheckWildcard(wildcard);
         }
 
         var text = new StringBuilder();
@@ -107,6 +105,17 @@ public static partial class CaddyfileWriter
         // Fixed sites of the installation (a file each, put there by its setup, for example an identity provider's address) survive the operator's rewrite of the whole configuration. Checked with Caddy 2.10: a glob that matches nothing, or a missing folder, is only a warning and the configuration is valid. A fixed site must not use a host name that the Console or an application serves: Caddy would refuse the file for two site blocks of one address.
         text.Append("\nimport /etc/caddy/static/*.caddy\n");
         return text.ToString();
+    }
+
+    /// <summary>Checks the wildcard settings the way <see cref="Write"/> does, so that a mistake in them can be found when the operator starts and not at the first address task.</summary>
+    /// <param name="wildcard">The settings.</param>
+    /// <exception cref="ArgumentException">A name is not one the writer may write.</exception>
+    public static void CheckWildcard(WildcardSettings wildcard)
+    {
+        ArgumentNullException.ThrowIfNull(wildcard);
+        Check(HostPattern().IsMatch(wildcard.Root), "the wildcard's root domain");
+        Check(ChallengePattern().IsMatch(wildcard.ChallengeDomain), "the wildcard's challenge name");
+        Check(wildcard.AuthorityDirectory is null || wildcard.AuthorityDirectory is AuthorityProduction or AuthorityStaging, "the wildcard's certificate authority");
     }
 
     private const string AuthorityProduction = "https://acme-v02.api.letsencrypt.org/directory";
