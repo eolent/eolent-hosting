@@ -62,8 +62,8 @@ jobs:
           {
             printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY"
             git log --format=%B "$BASE_SHA..$HEAD_SHA"
-            git log -p --unified=0 --no-merges --format= "$BASE_SHA..$HEAD_SHA" | awk '/^\+\+\+ /{f=$2} /^\+/ && !(f ~ /(packages\.lock\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/ && /^\+[[:space:]]*"(integrity|contentHash)":/)' || true
-            git diff --unified=0 "$BASE_SHA...$HEAD_SHA" | awk '/^\+\+\+ /{f=$2} /^\+/ && !(f ~ /(packages\.lock\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/ && /^\+[[:space:]]*"(integrity|contentHash)":/)' || true
+            git log -p --unified=0 --no-merges --format= "$BASE_SHA..$HEAD_SHA" | awk '/^diff --git /{h=1} h && /^\+\+\+ /{f=$2; h=0} /^\+/ && !(f ~ /(^|\/)(packages\.lock\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/ && /^\+[[:space:]]*"(integrity|contentHash)":/)' || true
+            git diff --unified=0 "$BASE_SHA...$HEAD_SHA" | awk '/^diff --git /{h=1} h && /^\+\+\+ /{f=$2; h=0} /^\+/ && !(f ~ /(^|\/)(packages\.lock\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/ && /^\+[[:space:]]*"(integrity|contentHash)":/)' || true
             git diff --name-only "$BASE_SHA...$HEAD_SHA"
           } > "$RUNNER_TEMP/scanned"
           # Lines that only hold a package hash ("integrity", "contentHash"), and only in a lock file, are not scanned: a base64 hash contains short letter runs that
